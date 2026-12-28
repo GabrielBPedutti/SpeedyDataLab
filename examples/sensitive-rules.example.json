@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "project": "ACAllianz",
+      "format": "JSON",
+      "layout": "CotacaoRequest",
+      "field": "ApelidoSegurado",
+      "newField": true,
+      "action": "NAME"
+    },
+    {
+      "project": "ACHDI",
+      "format": "BATCH",
+      "layout": "ACHDI-TProcessamentoTipado6572Apolice",
+      "record": "IT",
+      "field": "cepDoLocalDeTrafego",
+      "start": 72,
+      "action": "DIGITS"
+    },
+    {
+      "project": "SA",
+      "format": "XML",
+      "layout": "SA-RetornoProposta",
+      "field": "Retorno.Voucher",
+      "action": "REVIEW"
+    }
+  ]
+}

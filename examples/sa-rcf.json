@@ -1,0 +1,5 @@
+{
+  "product": "SA", "channel": "BATCH", "profile": "RCF",
+  "movements": ["EMISSAO", "RENOVACAO"], "seed": 1589,
+  "referenceDate": "2026-09-30", "options": {"branch": "007", "installments": 3}
+}

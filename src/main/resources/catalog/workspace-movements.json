@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Source evidence for workspace coverage; product channels and movements must not be expanded as a Cartesian product.",
+  "rules": [
+    {"products":["ACSA","ACAllianz","ACHDI","ACZurich"],"format":"JSON","boundary":"AC_INCOMING","contracts":{"CotacaoRequest":"COTACAO","PropostaRequest":"EMISSAO","CrivoRequest":"CRIVO","VistoriaRequest":"VISTORIA"},"evidence":{"repo":"autocompara2-java-shared","path":"src/main/java/br/com/speedyofficer/shared/cotacao/entidades/santander/CotacaoRequest.java","line":104},"note":"Proposal operation fields do not justify treating every JSON payload as every advertised product movement."},
+    {"products":["SA"],"format":"XML","boundary":"SA_INCOMING_PROPOSAL","movements":["EMISSAO"],"evidence":{"repo":"santanderauto-delphi-1589","path":"MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas","line":1404}},
+    {"products":["ACSA","ACHDI"],"format":"JSON","boundary":"INSURER_OUTGOING","contracts":["SA-HDI-Request","SA-HDI-PropostaRequest"],"workspaceClassification":"EXPLICIT_CONTRACT_AND_BOUNDARY_REQUIRED","evidence":{"repo":"autocompara-delphi-6572","path":"MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Seguradora_1589/uCalculo1589.pas","line":416},"note":"Insurer quote JSON is distinct from AC incoming JSON and SA XML. Contract or filename alone is not sufficient product provenance."},
+    {"products":["ACHDI"],"format":"BATCH","boundary":"PARTNER_RETURN","families":{"Apolice":["EMISSAO","ENDOSSO","CANCELAMENTO","RENOVACAO"],"Parcela":["PARCELA"],"Comissao":["COMISSAO"],"PropostasRecusadas":["RECUSA"]},"evidence":{"repo":"autocompara-delphi-6572","path":"MCS/Seguradoras/Speedy_Seguradora_6572/MulticalculoDFD/319/DLL_Tradutora_Proposta/UProcessamentoTipado6572.pas","lines":{"Apolice":27,"Parcela":54,"Comissao":60,"PropostasRecusadas":66}},"note":"Family selection is not a default movement: policy movement must be evidenced by operation fields."},
+    {"products":["ACAllianz"],"format":"BATCH","boundary":"PARTNER_RETURN","families":{"Apolice":["EMISSAO","ENDOSSO","CANCELAMENTO","RENOVACAO"],"ParcelaComissao":["PARCELA","COMISSAO"],"PropostasRecusadas":["RECUSA"]},"evidence":{"repo":"autocompara-delphi-5177","path":"MCS/Seguradoras/Speedy_Seguradora_5177/MulticalculoDFD/319/DLL_Tradutora_Proposta/UProcessamentoTipado5177.pas","lines":{"Apolice":28,"ParcelaComissao":39,"PropostasRecusadas":48}}},
+    {"products":["SA"],"format":"BATCH","boundary":"PARTNER_RETURN","families":{"Apolice":["EMISSAO","ENDOSSO","CANCELAMENTO","RENOVACAO"],"Parcela":["PARCELA"],"Comissao":["COMISSAO"],"PropostasRecusadas":["RECUSA"]},"evidence":{"repo":"santanderauto-delphi-1589","path":"MCS/Seguradoras/Speedy_Seguradora_1589/MulticalculoDFD/319/DLL_Tradutora_Proposta/UProcessamentoTipado1589.pas","lines":{"Apolice":87,"Parcela":104,"Comissao":110,"PropostasRecusadas":116}}},
+    {"products":["ACSA"],"format":"BATCH","boundary":"PARTNER_RETURN","families":{"Apolice":["EMISSAO","ENDOSSO","CANCELAMENTO","RENOVACAO"],"Parcela":["PARCELA"],"Comissao":["COMISSAO"],"PropostasRecusadas":["RECUSA"]},"evidence":{"repo":"autocompara-SA-AC-Delphi","path":"MCS/Seguradoras/Speedy_Seguradora_1589/MulticalculoDFD/319/DLL_Tradutora_Proposta/UProcessamentoTipado1589.pas","lines":{"Apolice":40,"Parcela":69,"Comissao":75,"PropostasRecusadas":81}},"note":"Class name uses 6572 despite product 1589; do not infer product from class suffix."}
+  ],
+  "rawRenewal": {
+    "movement":"RENOVACAO",
+    "boundary":"RENEWAL_INPUT",
+    "recordCode":null,
+    "physicalWidth":86,
+    "header":false,
+    "trailer":false,
+    "fields":[
+      {"name":"numeroProposta","start":1,"end":12},
+      {"name":"numeroApolice","start":13,"end":42},
+      {"name":"tipoDocumento","start":43,"end":44},
+      {"name":"numeroDocumento","start":45,"end":64},
+      {"name":"grupoSeguradoAnterior","start":65,"end":68},
+      {"name":"grupoSeguradoAtual","start":69,"end":72},
+      {"name":"codigoSeguradora","start":73,"end":76},
+      {"name":"Penumper","start":77,"end":86}
+    ],
+    "evidence":[
+      {"repo":"santanderauto-delphi-1589","path":"MCS/Speedy_SantanderAutoXE7/Speedy_AutoCompara_Conversora_Prop/UProcessamento.pas","line":6831},
+      {"repo":"autocompara-delphi-6572","path":"MCS/Speedy_SantanderAutoCompara/Speedy_AutoCompara_Conversora_Prop/UProcessamento.pas","line":6908}
+    ],
+    "coverageRequirement":"Dedicated headerless layout and explicit/documented detection; a synthetic 01 record does not prove coverage of this input."
+  },
+  "excludedCoverageClaims":[
+    {"products":["ACZurich"],"formats":["BATCH"],"reason":"Current product boundary ends in Java; no DOC/Delphi contract is advertised."},
+    {"products":["SA","ACSA"],"family":"RenovacaoAutomatica","reason":"Declarations in insurer processing units are brace-commented, unlike active TProcessoRenovacao headerless input.","evidence":[{"repo":"santanderauto-delphi-1589","path":"MCS/Seguradoras/Speedy_Seguradora_1589/MulticalculoDFD/319/DLL_Tradutora_Proposta/UProcessamentoTipado1589.pas","line":126},{"repo":"autocompara-SA-AC-Delphi","path":"MCS/Seguradoras/Speedy_Seguradora_1589/MulticalculoDFD/319/DLL_Tradutora_Proposta/UProcessamentoTipado1589.pas","line":91}]}
+  ]
+}

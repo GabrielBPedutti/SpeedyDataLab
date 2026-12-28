@@ -1,0 +1,22 @@
+{
+  "rules": [
+    {"action":"PRESERVE","match":{"equals":["sequenciaobservacao","numerosequenciaobservacao","numerosequenciamensagem"]}},
+    {"action":"OBSERVATION","match":{"contains":["observacao"]}},
+    {"action":"TOKEN","match":{"contains":["tokendocartao","tokencartao"]}},
+    {"action":"REVIEW","match":{"any":[{"contains":["contaparadebito"]},{"equals":["contacorrente","numerocontacorrente","numagencia","digagencia","numconta","digconta","documcorretor","beneficiariodocum"]}]}},
+    {"action":"CARD","match":{"contains":["numerodocartaodecredito","numerocartaocredito"]}},
+    {"action":"PRESERVE","match":{"any":[{"contains":["localderisco","imovelsegurado","cnpjsusep"]},{"equals":["cnpjfopa"]}]}},
+    {"action":"DIGITS","match":{"any":[{"equals":["codigoderg"]},{"contains":["numeroderg","numerocnh","passaporte"]}]}},
+    {"action":"PRESERVE","match":{"any":[{"startsWith":["indicador","tipo"]},{"all":[{"startsWith":["codigo"]},{"not":{"contains":["cpf"]}}]}]}},
+    {"action":"PLATE","match":{"equals":["placa","placadoveiculo","numeroplacaauto","numeroplaca","numerodaplaca","propostaplaca","cdplacaperfilpol"]}},
+    {"action":"VIN","match":{"equals":["chassi","chassis","chassidoveiculo","numerochassi","numerodochassi","numerochassiequipamento","propostachassis","propostachassi","cdchassiperfilpol"]}},
+    {"action":"PARTNER_MESSAGE","match":{"equals":["msgdescricao"]}},
+    {"action":"NAME","match":{"equals":["nomesegurado","nomecondutor","nomesocialsegurado","nomerazaosocial","nomerazaosocialpagadorterceiro","nomesociorazaosocial","nomecontato","nometitularcartao","nomedocliente","nomecliente","nomedosegurado","nomeproponente","nomeacompanhante","nomebeneficiarioseguro","nomeconjuge","nomedobeneficiario","nomedocondutor","nomedoconjugevalidoparavida","nomedocontato","nomedoproprietario","nomedovistoriador","nomeourazaosocial"]}},
+    {"action":"ADDRESS","match":{"all":[{"not":{"startsWith":["cod"]}},{"any":[{"equals":["cidade"]},{"startsWith":["municipio"]},{"endsWith":["cidade","municipio"]}]}]}},
+    {"action":"DOCUMENT","match":{"any":[{"contains":["cpf","cnpj","cgc"]},{"equals":["documento","numerodocumento","numerodocumentosegurado","numerodocumentocondutor","documentotitularcartao"]}]}},
+    {"action":"EMAIL","match":{"contains":["email"]}},
+    {"action":"PHONE","match":{"any":[{"contains":["telefone","celular","prefixotelefone"]},{"equals":["telcomercial","telcomercial9digitos"]}]}},
+    {"action":"ADDRESS","match":{"any":[{"contains":["logradouro","bairro","complemento"]},{"startsWith":["endereco"]}]}},
+    {"action":"DIGITS","match":{"contains":["numerodocumentoidentidade","numerodocumentopf","numerorg","numerocontacorrente","numerocartaocredito"]}}
+  ]
+}

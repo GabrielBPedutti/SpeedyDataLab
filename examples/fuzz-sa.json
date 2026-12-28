@@ -1,0 +1,6 @@
+{
+  "base": {"product": "SA", "channel": "BATCH", "profile": "RCF", "movements": ["EMISSAO"], "seed": 1589, "referenceDate": "2026-09-30"},
+  "seed": 42, "maxCases": 30, "maxMutations": 1, "durationSeconds": 60,
+  "execute": false,
+  "mutationIds": ["RECORD_MISSING", "EMPTY_LINE", "LINE_BREAK", "INVALID_UTF8", "LINE_SHORT", "NUL_BYTE", "HEADER_DUPLICATE"]
+}

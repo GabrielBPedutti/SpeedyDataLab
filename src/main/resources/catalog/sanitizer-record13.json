@@ -1,0 +1,241 @@
+{
+  "source": "UProcessamento.pas secaoSeguradoFisica/Juridica, conferido identico nas conversoras ACSA/Allianz/HDI; selecao pelo tipo original F/J da proposta.",
+  "variants": {
+    "F": {
+      "codigo": "13",
+      "campos": [
+        {
+          "nome": "TipoDeRegistro",
+          "inicio": 1,
+          "fim": 2,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "NumeroDaProposta",
+          "inicio": 3,
+          "fim": 14,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "TipoDeDocumento",
+          "inicio": 15,
+          "fim": 16,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "NumeroDoDocumento",
+          "inicio": 17,
+          "fim": 36,
+          "tipo": "TEXTO",
+          "action": "DIGITS"
+        },
+        {
+          "nome": "DataDeExpedicao",
+          "inicio": 37,
+          "fim": 46,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "OrgaoExpedidor",
+          "inicio": 47,
+          "fim": 61,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "LugarDeExpedicao",
+          "inicio": 62,
+          "fim": 68,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "NumeroDeSerie",
+          "inicio": 69,
+          "fim": 76,
+          "tipo": "TEXTO",
+          "action": "DIGITS"
+        },
+        {
+          "nome": "CodigoDoPais",
+          "inicio": 77,
+          "fim": 126,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "DataVencimentoDocumento",
+          "inicio": 127,
+          "fim": 136,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "ValorDaRenda",
+          "inicio": 137,
+          "fim": 154,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "TipoDeTelefone",
+          "inicio": 155,
+          "fim": 157,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "PrefixoDoTelefone",
+          "inicio": 158,
+          "fim": 164,
+          "tipo": "TEXTO",
+          "action": "PHONE"
+        },
+        {
+          "nome": "NumeroDeTelefone",
+          "inicio": 165,
+          "fim": 172,
+          "tipo": "TEXTO",
+          "action": "PHONE"
+        },
+        {
+          "nome": "IndicadorPPE",
+          "inicio": 173,
+          "fim": 175,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        }
+      ],
+      "width": 175
+    },
+    "J": {
+      "codigo": "13",
+      "campos": [
+        {
+          "nome": "TipoDeRegistro",
+          "inicio": 1,
+          "fim": 2,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "NumeroDaProposta",
+          "inicio": 3,
+          "fim": 14,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "NaturezaJuridica",
+          "inicio": 15,
+          "fim": 17,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "CodigoCNAE",
+          "inicio": 18,
+          "fim": 25,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "DescricaoCNAE",
+          "inicio": 26,
+          "fim": 75,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "CPFCNPJSocioCotista",
+          "inicio": 76,
+          "fim": 90,
+          "tipo": "TEXTO",
+          "action": "DOCUMENT"
+        },
+        {
+          "nome": "NomeDoSocioRazaoSocial",
+          "inicio": 91,
+          "fim": 130,
+          "tipo": "TEXTO",
+          "action": "NAME"
+        },
+        {
+          "nome": "DatadeNascimentoSocioDataFundacao",
+          "inicio": 131,
+          "fim": 140,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "EstadoCivilSocio",
+          "inicio": 141,
+          "fim": 141,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "ProfissaoSocio",
+          "inicio": 142,
+          "fim": 145,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "SexodoSocio",
+          "inicio": 146,
+          "fim": 146,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "TipoDeTelefone",
+          "inicio": 147,
+          "fim": 149,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "PrefixoDoTelefone",
+          "inicio": 150,
+          "fim": 156,
+          "tipo": "TEXTO",
+          "action": "PHONE"
+        },
+        {
+          "nome": "NumeroDeTelefone",
+          "inicio": 157,
+          "fim": 164,
+          "tipo": "TEXTO",
+          "action": "PHONE"
+        },
+        {
+          "nome": "AtividadePrincipalDaEmpresa",
+          "inicio": 165,
+          "fim": 214,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "IndicadordePPE",
+          "inicio": 215,
+          "fim": 217,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        },
+        {
+          "nome": "ValorFaturamentoAnual",
+          "inicio": 218,
+          "fim": 235,
+          "tipo": "TEXTO",
+          "action": "PRESERVE"
+        }
+      ],
+      "width": 235
+    }
+  }
+}

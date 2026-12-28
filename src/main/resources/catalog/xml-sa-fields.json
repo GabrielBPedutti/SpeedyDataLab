@@ -1,0 +1,1032 @@
+{
+  "fields": [
+    {
+      "name": "CEPCobranca10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 888
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "CEPContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1208
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "CEPCorrespondencia10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1159
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "CNPJCorretorDemais28",
+      "status": "EXPLICIT_XML_PRIVACY_POLICY",
+      "policy": "DOCUMENT",
+      "reason": "CNPJ do corretor substituido; conversor SA usa codigo SUSEP para vinculo"
+    },
+    {
+      "name": "CNPJCorretorSantander28",
+      "status": "EXPLICIT_XML_PRIVACY_POLICY",
+      "policy": "DOCUMENT",
+      "reason": "CNPJ do corretor substituido; conversor SA usa codigo SUSEP para vinculo"
+    },
+    {
+      "name": "DDDCelular11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1457
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "DDDTelComercial11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1447
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "DataFimVigenciaProposta05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 719
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "DataInicioVigenciaProposta05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 721
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "DataNascimentoCondutor26",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 900
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "DataTransmissaoProposta",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 723
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "NumeroContaCorrenteCliente05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1338
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "UFCobranca10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1177
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "UFContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1225
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "UFCorrespondencia10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1157
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "anoFabricacaoAuto20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 849
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "anoModeloAuto20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 851
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "bairroCobranca10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1169
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "bairroContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1221
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "bairroCorrespondencia10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1149
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "celular9Digitos11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1459
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codCorretorSusepDemais28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1419
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codCorretorSusepSantander28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 938
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoCEPCirculacao20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 886
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoCEPNoturno20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 884
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoCPFCondutor26",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 895
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoCanalVenda05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 623
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoCategoria28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 867
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoCombustivelVeiculo21",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 855
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoDDD10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1134
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoFilialFinanceiraLojista28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 946
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoFormaPagamento06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 967
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoGrupoSegurado06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 626
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoLojista28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 948
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoOperacaoOrigem05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 728
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoPacote28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 295
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoProduto05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 957
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoRG11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1102
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoRamoAtividade11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1114
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "codigoVeiculoFIPE20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 860
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "complementoCobranca10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1175
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "complementoContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1219
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "complementoCorrespondencia10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1155
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "dataExpedicao11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1107
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "dataFimVigenciaProposta05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 718
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "dataInicioVigenciaProposta05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 720
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "dataNascimentoCondutor26",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 899
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "dataNotaFiscal20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1254
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "dataTransmissaoProposta",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 722
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "diaDebitoContaCorrente06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1267
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "emailPessoal11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1129
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "enderecoContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1215
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "indicadorContratoMassificado05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 620
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "indicadorCorretorPrincipal28",
+      "status": "EXPLICIT_XML_PRIVACY_POLICY",
+      "policy": "PRESERVE",
+      "reason": "Indicador presente no XML legado informado pelo operador; preservar sem inferir consumo pelo runtime"
+    },
+    {
+      "name": "indicadorPerfil20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 863
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "indicadorVeiculoZeroQuilometro20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 858
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "logradouroCobranca10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1171
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "logradouroCorrespondencia10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1151
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "municipioCobranca10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1167
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "municipioContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1223
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "municipioCorrespondencia10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1147
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "nomeCondutor26",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 901
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "nomeContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1229
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "nomeMarcaVeiculo21",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 877
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "nomeModeloVeiculo21",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 874
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "nomePosto22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1202
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "nomeRazaoSocial10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1081
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroAgenciaContaCorrenteCliente05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1285
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroBancoContaCorrenteCliente05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1277
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroCPFCGC10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1119
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroChassi20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 911
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroCobranca10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1173
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroContaCorrenteCliente05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1307
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1217
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroCorrespondencia10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1153
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroCotacaoCorretora21",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 724
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroItemSeguro21",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 757
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroPedidoCorretora21",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 740
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroPlacaAuto20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 909
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroProposta05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1065
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroSequenciaCondutor26",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 897
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroTelefone9Digitos10",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1136
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "numeroVistoriaSeguradora20",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1260
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "observacao22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1227
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "orgaoExpedidor11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1104
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "percentualComissao28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1412
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "percentualComissaoCalculoPremio06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 726
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "percentualComissaoDemais28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1421
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "percentualComissaoSantander28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1404
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "periodoEscolhido22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1198
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "quantidadeParcelas05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 975
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "registro28CoCorretorAssemelhado",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 944
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "telComercial11",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1448
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "telefoneContato22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1231
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "tipoCorretor28",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 941
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "tipoPessoaSegurado05",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1073
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "tipoUsoVeiculo21",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 869
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "tipoVistoria22",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1200
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "valorCustoApolice06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 730
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "valorFranquia50",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 736
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "valorIOF06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 738
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "valorPremioLiquido06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 732
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "valorRenda13",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 1116
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    },
+    {
+      "name": "valorTotalPremio06",
+      "source": {
+        "repo": "santanderauto-delphi-1589",
+        "commit": "93be7f4e8ffc98ed577a2090ea671d13234162f6",
+        "path": "MCS/Speedy_SantanderAutoXE7/WsSpeedy_AutoProp/Units_UsoComumProp/uPropostaGeral.pas",
+        "line": 734
+      },
+      "status": "XML_ACCESS_IN_CODE"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+# Build, dependências e recursos gerados
+target/
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+src/main/resources/static/
+*.class
+*.log
+__pycache__/
+*.pyc
+
+# Execuções locais, massas e pacotes distribuíveis
+data/
+output/
+outputs/
+/massas/
+/downloads/
+/uploads/
+/backups/
+*.mv.db
+*.trace.db
+*.zip
+*.7z
+*.rar
+
+# Configurações locais e chaves
+/config/*
+!/config/environments.example.json
+/sensitive-rules.local.json
+/src/main/resources/application-local.*
+/src/main/resources/application-*.local.*
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.pem
+*.jks
+*.keystore
+*.bak
+*.tmp
+
+# IDEs e arquivos pessoais
+.idea/
+.vscode/
+.settings/
+.classpath
+.project
+*.iml
+.DS_Store
+Thumbs.db
+/.codex/
+/.claude/
+/AGENTS.local.md
+
+# Capturas locais sem referência nos guias
+/docs/gui-drag-reorder.png
+/docs/gui-geracao.png
+/docs/gui-jornada.png
+/docs/gui-sanitizacao.png

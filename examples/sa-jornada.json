@@ -1,0 +1,107 @@
+{
+  "product": "SA",
+  "channel": "XML",
+  "profile": "RCF",
+  "movements": [
+    "EMISSAO",
+    "ENDOSSO",
+    "ENDOSSO",
+    "RENOVACAO",
+    "ENDOSSO",
+    "RENOVACAO",
+    "CANCELAMENTO"
+  ],
+  "seed": 1589,
+  "referenceDate": [
+    2026,
+    9,
+    30
+  ],
+  "isolated": false,
+  "options": {},
+  "overrides": {},
+  "mutations": [],
+  "journey": [
+    {
+      "id": "movement-1",
+      "movement": "EMISSAO",
+      "channel": "XML",
+      "profile": "RCF",
+      "referenceStep": null,
+      "options": {
+        "branch": "007",
+        "policyNumber": "123456"
+      },
+      "overrides": {},
+      "mutations": []
+    },
+    {
+      "id": "movement-2",
+      "movement": "ENDOSSO",
+      "channel": "BATCH",
+      "profile": "RCF",
+      "referenceStep": null,
+      "options": {
+        "endorsementNumber": "17"
+      },
+      "overrides": {},
+      "mutations": []
+    },
+    {
+      "id": "movement-3",
+      "movement": "ENDOSSO",
+      "channel": "BATCH",
+      "profile": "RCF",
+      "referenceStep": null,
+      "options": {
+        "endorsementNumber": "22"
+      },
+      "overrides": {
+        "batch.VOLTA.CT.numeroDoCalculo": "GUI123"
+      },
+      "mutations": []
+    },
+    {
+      "id": "movement-4",
+      "movement": "RENOVACAO",
+      "channel": "BATCH",
+      "profile": "RCF",
+      "referenceStep": null,
+      "options": {
+        "policyNumber": "234567"
+      },
+      "overrides": {},
+      "mutations": []
+    },
+    {
+      "id": "movement-5",
+      "movement": "ENDOSSO",
+      "channel": "BATCH",
+      "profile": "RCF",
+      "referenceStep": null,
+      "options": {},
+      "overrides": {},
+      "mutations": []
+    },
+    {
+      "id": "movement-6",
+      "movement": "RENOVACAO",
+      "channel": "BATCH",
+      "profile": "RCF",
+      "referenceStep": null,
+      "options": {},
+      "overrides": {},
+      "mutations": []
+    },
+    {
+      "id": "movement-7",
+      "movement": "CANCELAMENTO",
+      "channel": "BATCH",
+      "profile": "RCF",
+      "referenceStep": null,
+      "options": {},
+      "overrides": {},
+      "mutations": []
+    }
+  ]
+}

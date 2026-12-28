@@ -1,0 +1,71 @@
+package br.com.speedyofficer.datalab.workspace;
+
+import br.com.speedyofficer.datalab.catalog.Catalog;
+import br.com.speedyofficer.datalab.sanitization.Sanitizer;
+import br.com.speedyofficer.datalab.scenario.ScenarioImport;
+
+import java.util.List;
+
+/** A source package is canonical; business views never regenerate its untouched files. */
+public final class MassaWorkspace {
+
+    public record File(String id, String name, String format, String encoding, String contract, String layout,
+            String contentBase64) {
+    }
+
+    public record Field(String id, String label, String name, String path, String value, String type, boolean editable,
+            int width, int fileCount) {
+
+        public Field(String id, String label, String name, String path, String value, String type, boolean editable,
+                int width) {
+            this(id, label, name, path, value, type, editable, width, 1);
+        }
+    }
+
+    public record Group(String id, String label, List<Field> fields) {
+    }
+
+    public record Movement(String id, String label, String movement, List<String> files, List<Group> groups) {
+    }
+
+    public record Case(String id, String label, String product, String proposal, String policy,
+            List<Movement> movements, List<String> proposals) {
+    }
+
+    public record Workspace(List<File> files, List<Case> cases, List<String> warnings, List<Sanitizer.Change> report,
+            String catalogHash, String productContext) {
+    }
+
+    public record Edit(String fieldId, String value) {
+    }
+
+    public record ExportRequest(Workspace workspace, String caseId, List<Edit> edits) {
+    }
+
+    public record ContextRequest(Workspace workspace, String product) {
+    }
+
+    public record ExportResult(String name, String contentBase64, List<File> files, List<String> warnings) {
+    }
+
+    private final WorkspaceLoader loader;
+    private final WorkspaceExporter exporter;
+
+    public MassaWorkspace(Catalog catalog) {
+        var analyzer = new WorkspaceAnalyzer(catalog);
+        this.loader = new WorkspaceLoader(catalog, analyzer);
+        this.exporter = new WorkspaceExporter(catalog, analyzer);
+    }
+
+    public Workspace resolveContext(Workspace workspace, String product) {
+        return loader.resolveContext(workspace, product);
+    }
+
+    public Workspace load(ScenarioImport.Request request) {
+        return loader.load(request);
+    }
+
+    public ExportResult export(ExportRequest request) {
+        return exporter.export(request);
+    }
+}

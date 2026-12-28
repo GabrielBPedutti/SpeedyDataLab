@@ -1,0 +1,30 @@
+.shell{display:block;min-height:100vh}
+.global-navigation{position:relative;top:auto;height:auto;min-height:72px;display:flex;flex-direction:row;align-items:center;gap:48px;padding:16px 32px}
+.global-navigation .brand{flex-shrink:0}
+.global-navigation .workspace{margin:0 0 0 auto;order:3;gap:12px;white-space:nowrap}
+.global-navigation nav{display:flex;gap:10px;align-items:center}
+.global-navigation nav button{padding:10px 16px;font-size:14px}
+.global-navigation .aside-bottom{display:none}
+.shell>main{max-width:none;padding:28px 32px 0}
+.shell>main header{margin-bottom:18px}
+.shell>main h1{font-size:29px;margin:0}
+.shell>main footer{padding-top:18px}
+.journey-content{grid-template-columns:minmax(680px,1fr) minmax(290px,.38fr)}
+.scenario-load{margin-bottom:18px}
+.massa-workspace .massa-toolbar{top:0}
+.massa-workspace .massa-business-group{border:0;border-bottom:1px solid #dfe5ec;border-radius:0}
+.massa-workspace .massa-business-group summary{background:#f6f8fb;border-radius:5px}
+.massa-workspace .massa-business-group[open] summary{background:#edf3ff}
+.massa-workspace .massa-case-picker{margin:0;padding:18px 24px;border-bottom:1px solid #dfe5ec}
+.massa-workspace .massa-navigation .massa-nav-heading{display:flex;justify-content:space-between}
+.massa-workspace .massa-subjects button{color:#225bea}
+.massa-workspace .massa-subjects button:focus,.massa-workspace .massa-subjects button:hover{color:#16243a;background:#edf3ff}
+.massa-workspace .massa-columns{grid-template-columns:260px minmax(0,1fr)}
+.massa-workspace .massa-editor-heading p{max-width:75ch}
+.massa-workspace .massa-toolbar h2{font-size:24px}
+
+.massa-workspace .massa-navigation{position:sticky;top:88px;align-self:start;max-height:calc(100vh - 110px);overflow:auto;min-height:450px}
+.massa-workspace .massa-field>span{font-size:14px}
+.massa-workspace .massa-input-row input{font-size:14px}
+.massa-workspace .massa-field-scope{margin:0 0 0 auto;color:#56677f;font-size:11px;white-space:nowrap}
+.massa-workspace .massa-editor-heading h3{font-size:22px}

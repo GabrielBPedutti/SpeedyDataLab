@@ -1,0 +1,13 @@
+{
+  "environments": [
+    {
+      "id": "sa-local",
+      "label": "Santander Auto local",
+      "product": "SA",
+      "resource": "sa-test-database-and-folders",
+      "enabled": false,
+      "timeoutSeconds": 600,
+      "command": ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/run-sa.ps1", "-RequestPath", "{request}", "-ResultPath", "{result}"]
+    }
+  ]
+}
