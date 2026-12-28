@@ -1,0 +1,44 @@
+SPEEDYDATALAB - PRIMEIRA BETA
+
+COMO ABRIR
+1. Tenha Java 17 ou superior instalado (JAVA_HOME ou PATH).
+2. Extraia TODO o ZIP para uma pasta local com permissao de escrita.
+3. Abra INICIAR.cmd com dois cliques. Aguarde o navegador abrir.
+4. Mantenha a janela aberta enquanto usa a ferramenta.
+5. Para encerrar, feche a janela de inicializacao.
+Fechar so o navegador nao encerra a aplicacao.
+
+Nao precisa instalar Node, Maven ou executar como administrador.
+Nao abra os arquivos da pasta interno.
+
+SANITIZAR
+Abra Sanitizar e escolha um ZIP, XML, JSON ou TXT.
+O resultado e baixado pelo navegador. O original nao e alterado.
+ZIP: mantem nomes e estrutura, sanitiza o que suporta e copia o restante.
+Confira o resumo: arquivos copiados e campos preservados podem conter dados pessoais.
+A sanitizacao e seletiva; nao garante anonimato completo.
+
+OUTRAS ABAS
+Cenarios e Fuzzing continuam disponiveis para testes exploratorios do QA.
+Esta primeira beta tem como foco a sanitizacao.
+
+PORTA
+A porta inicial e 8096. Se estiver ocupada, outra porta livre e escolhida.
+O endereco aparece na janela e em data\endereco.txt.
+Se necessario, edite PORTA no INICIAR.cmd.
+
+SE NAO ABRIR
+Java ausente/antigo: solicite Java 17 ou superior ao suporte.
+Pacote incompleto: extraia novamente todo o ZIP antes de abrir.
+Instancia ja aberta: use a janela existente; uma instancia por pasta.
+Politica corporativa bloqueando CMD/PowerShell: solicite ajuda ao suporte.
+Erros ficam em data\startup.log e data\startup-error.log.
+
+ARQUIVOS LOCAIS E ATUALIZACOES
+data guarda historico e logs. output guarda cenarios gerados pelas outras abas.
+Para atualizar, feche a versao antiga e extraia a nova em OUTRA pasta.
+Nao sobrescreva uma versao em execucao.
+
+FEEDBACK
+Informe a versao de VERSAO.txt, passos, resultado esperado e erro observado.
+Prefira exemplos sinteticos; revise arquivos e logs antes de compartilhar.
