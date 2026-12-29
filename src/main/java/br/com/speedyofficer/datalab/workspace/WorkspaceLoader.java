@@ -6,6 +6,7 @@ import br.com.speedyofficer.datalab.sanitization.Sanitizer;
 import br.com.speedyofficer.datalab.scenario.ScenarioImport;
 import br.com.speedyofficer.datalab.workspace.MassaWorkspace.File;
 import br.com.speedyofficer.datalab.workspace.MassaWorkspace.Workspace;
+import br.com.speedyofficer.datalab.workspace.MassaWorkspace.ZipReview;
 import br.com.speedyofficer.datalab.workspace.WorkspaceData.Analysis;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -62,6 +63,47 @@ final class WorkspaceLoader {
         }
         return new Workspace(workspace.files(), analysis.cases(), List.copyOf(warnings), workspace.report(),
                 workspace.catalogHash(), product);
+    }
+
+    ZipReview reviewZip(ZipSanitizer.Request request) {
+        if (request == null || !request.preservePaths() || request.copyUnsupported()
+                || (request.preserveFields() != null && !request.preserveFields().isEmpty())
+                || (request.preserveFieldPaths() != null && !request.preserveFieldPaths().isEmpty())
+                || (request.documentTypes() != null && !request.documentTypes().isEmpty())) {
+            throw error("A revisao exige um ZIP completo com caminhos preservados e sem excecoes de sanitizacao");
+        }
+        if (request.entries() != null && request.entries().stream().anyMatch(c -> c == null || c.exclude()
+                || c.format() != null || c.encoding() != null || c.contract() != null || c.layout() != null)) {
+            throw error("A revisao aceita apenas escolhas de projeto por entrada");
+        }
+        var service = new ZipSanitizer(catalog);
+        var inventory = service.inspect(new ZipSanitizer.InspectRequest(request.contentBase64()));
+        for (var entry : inventory.entries()) {
+            if (entry.candidates().size() > 1) {
+                throw error("Entrada " + entry.index() + ": contrato ou layout ambiguo");
+            }
+            if (entry.format().equals("BATCH") && entry.diagnostic() != null) {
+                throw error("Entrada " + entry.index() + ": " + entry.diagnostic());
+            }
+        }
+        var result = service.sanitize(request);
+        if (result.partial() || result.entries().size() != inventory.entries().size()
+                || result.entries().stream().anyMatch(d -> !Set.of("SANITIZED", "EMPTY").contains(d.action()))) {
+            throw error("A revisao exige o ZIP sanitizado completo");
+        }
+        var payloads = ZipSanitizer.readEntries(result.contentBase64());
+        var files = new ArrayList<File>();
+        for (var decision : result.entries()) {
+            var entry = inventory.entries().get(decision.index() - 1);
+            byte[] bytes = payloads.get(decision.outputPath());
+            if (bytes == null) {
+                throw error("Entrada " + decision.index() + ": arquivo ausente no ZIP sanitizado");
+            }
+            files.add(new File("arquivo-" + entry.index(), decision.outputPath(), entry.format(), entry.encoding(),
+                    entry.contract(), entry.layout(), Base64.getEncoder().encodeToString(bytes)));
+        }
+        var workspace = workspace(files, null, result.warnings(), result.report(), false);
+        return new ZipReview(result, workspace);
     }
 
     Workspace load(ScenarioImport.Request request) {
@@ -182,8 +224,18 @@ final class WorkspaceLoader {
         }
         files.addAll(empty);
         files.sort(Comparator.comparingInt(f -> Integer.parseInt(f.id().substring(8))));
+        var report = sanitized.report()
+                .stream()
+                .map(c -> new Sanitizer.Change(metadata.get(c.file() - 1).index(), c.field(), c.action(), c.reason()))
+                .toList();
+        return workspace(files, productContext, sanitized.warnings(), report,
+                selected != null && selected.size() < inventory.entries().size());
+    }
+
+    private Workspace workspace(List<File> files, String productContext, List<String> sanitizerWarnings,
+            List<Sanitizer.Change> report, boolean partial) {
         var analysis = analyzer.analyze(files, productContext);
-        var warnings = new ArrayList<>(sanitized.warnings());
+        var warnings = new ArrayList<>(sanitizerWarnings);
         if (analysis.parts().stream().anyMatch(p -> p.product.isBlank())) {
             warnings.add(
                     "Produto nao identificado em parte da massa. Selecione o produto ao carregar arquivos sem seguradora.");
@@ -195,13 +247,9 @@ final class WorkspaceLoader {
         if (unknown > 0) {
             warnings.add(unknown + " trecho(s) posicionais sem movimento identificado.");
         }
-        if (selected != null && selected.size() < inventory.entries().size()) {
+        if (partial) {
             warnings.add("Arquivos excluidos na selecao nao fazem parte desta massa.");
         }
-        var report = sanitized.report()
-                .stream()
-                .map(c -> new Sanitizer.Change(metadata.get(c.file() - 1).index(), c.field(), c.action(), c.reason()))
-                .toList();
         return new Workspace(List.copyOf(files), analysis.cases(), List.copyOf(warnings), report, catalog.hash(),
                 productContext);
     }

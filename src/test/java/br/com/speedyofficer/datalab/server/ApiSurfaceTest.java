@@ -68,6 +68,7 @@ class ApiSurfaceTest {
                 "POST /api/generation/import",
                 "POST /api/generation/import-scenario",
                 "POST /api/generation/workspace",
+                "POST /api/generation/workspace/zip-review",
                 "POST /api/generation/workspace/export",
                 "POST /api/generation/workspace/context",
                 "POST /api/generation/import-scenario/inspect",

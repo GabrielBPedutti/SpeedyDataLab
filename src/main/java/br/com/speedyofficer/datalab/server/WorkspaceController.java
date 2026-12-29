@@ -1,6 +1,7 @@
 package br.com.speedyofficer.datalab.server;
 
 import br.com.speedyofficer.datalab.catalog.Catalog;
+import br.com.speedyofficer.datalab.files.ZipSanitizer;
 import br.com.speedyofficer.datalab.payload.FileUploadJson;
 import br.com.speedyofficer.datalab.scenario.ScenarioImport;
 import br.com.speedyofficer.datalab.workspace.MassaWorkspace;
@@ -20,6 +21,11 @@ public class WorkspaceController {
     @PostMapping("/generation/workspace")
     public MassaWorkspace.Workspace workspaceUpload(@RequestBody String body) {
         return new MassaWorkspace(catalog).load(FileUploadJson.read(body, ScenarioImport.Request.class));
+    }
+
+    @PostMapping("/generation/workspace/zip-review")
+    public MassaWorkspace.ZipReview workspaceZipReviewUpload(@RequestBody String body) {
+        return new MassaWorkspace(catalog).reviewZip(FileUploadJson.read(body, ZipSanitizer.Request.class));
     }
 
     @PostMapping("/generation/workspace/export")

@@ -41,6 +41,7 @@ Todas as operações bem-sucedidas abaixo respondem **200**, inclusive criaçõe
 | POST `/sanitize` | `SanitizeRequest` | `SanitizeResult` completo; originais, correspondências e resultado não são persistidos pela API. |
 | POST `/sanitize/zip/inspect` | `{contentBase64}` | Inventario das entradas ZIP, sem persistencia. |
 | POST `/sanitize/zip` | `ZipSanitizeRequest` | ZIP sanitizado em base64, decisoes por entrada e relatorio; sem persistencia. |
+| POST `/generation/workspace/zip-review` | `ZipSanitizeRequest` restrito a ZIP completo com caminhos preservados | `{result,workspace}` para baixar o ZIP e revisar os mesmos arquivos sanitizados. |
 
 ## ScenarioSpec e ocorrências
 
@@ -270,6 +271,10 @@ POST /api/generation/import recebe {files:[{name,contentBase64}]} ou {zipBase64}
 ### Manipulacao literal da massa
 
 POST `/api/generation/workspace` recebe o mesmo envelope de arquivos/ZIP e escolhas de contrato de `/api/generation/import-scenario`. Sanitiza o lote antes de expor qualquer campo. Retorna `files` com identificadores estaveis, nomes privados originais, formato, contrato/layout, encoding e bytes sanitizados; `cases` agrupa ocorrencias por referencias de proposta/apolice/renovacao encontradas no conteudo. Cada caso contem `movements`, grupos de assunto e campos `{id,label,name,path,value,type,editable,width}`. Ocorrencias sem movimento comprovado permanecem `ARQUIVO`; respostas sao artefatos de resposta, sem inventar uma emissao. A massa nao usa `ScenarioSpec` e nao tem seu limite de100 ocorrencias. `productContext` conserva o contexto explicito de produto nos contratos compartilhados. Originais e resultados nao sao persistidos nem registrados em logs.
+
+POST `/api/generation/workspace/zip-review` recebe `{contentBase64,preservePaths:true,entries:[{index,project}]}`, com `entries` opcional. Aceita apenas escolhas de projeto por entrada. Exclusoes, substituicoes de formato, encoding, contrato ou layout, excecoes de sanitizacao e contratos ambiguos bloqueiam a revisao com HTTP 400. Falhas de sanitizacao tambem retornam HTTP 400, sem ZIP nem workspace.
+
+A resposta `{result,workspace}` contem o resultado padrao de `/api/sanitize/zip` com `partial:false` e o workspace com `productContext:null`. Para cada decisao, `workspace.files` usa `arquivo-<index>` como ID, `outputPath` como nome e os bytes extraidos do proprio ZIP sanitizado, inclusive BOM, encoding e arquivos vazios. Os casos e campos sao analisados a partir desses bytes. O relatorio usa os indices do inventario e a sanitizacao ocorre uma vez para o lote inteiro. O processamento ocorre em memoria e os caminhos preservados sao metadados de revisao local.
 
 POST `/api/generation/workspace/export` recebe `{workspace,caseId,edits:[{fieldId,value}]}`. `caseId:null` exporta todos os arquivos; um caso selecionado exporta seus arquivos e registros associados. Os campos sao reconstruidos a partir dos bytes de `workspace.files`, sem confiar nas definicoes de campo devolvidas pelo cliente. IDs inexistentes, alteracoes fora do caso, campos tecnicos nao editaveis, catalogo diferente, largura excedida e caracteres nao representaveis no encoding original sao erros. Retorna `{name,contentBase64,files,warnings}` com ZIP e arquivos editados. Nomes/pastas privados originais sao mantidos; nao compartilhe esse inventario como relatorio.
 

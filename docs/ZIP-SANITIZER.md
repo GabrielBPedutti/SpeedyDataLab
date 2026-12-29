@@ -2,6 +2,12 @@
 
 Na aba **Sanitizar**, escolha um ZIP com arquivos suportados. Uma entrada sem tratamento bloqueia o download inteiro. Veja o [fluxo da interface](SANITIZER-GUI.md).
 
+### Revisar vínculos HDI
+
+Quando houver cotação e proposta HDI com referências divergentes, o download aguarda sua decisão. **Manter referências originais** baixa o ZIP sanitizado sem ajustar os vínculos. **Cancelar** interrompe a revisão. Para criar uma cópia, selecione o par e use a sugestão automática ou a revisão manual. Se o vínculo for ambíguo, a opção automática fica desabilitada.
+
+Confira a prévia e selecione **Aplicar e validar cópia**. A cópia inclui o lote sanitizado inteiro e altera apenas as referências JSON do par selecionado. Os arquivos SOAP permanecem como saíram da sanitização. Baixe a cópia e, se desejar, o relatório sem valores ou nomes de arquivos. Verifique os alertas de divergência com os retornos antes de reproduzir o cenário. A conferência local não valida a execução no Java do produto.
+
 Na API, a exclusao explicita de entradas gera **sanitizado-parcial.zip** sem os arquivos excluidos. Nomes e diretorios recebem indices por padrao na API. A interface pede `preservePaths:true`. Revise nomes e referencias de negocio antes de compartilhar.
 
 Suporte atual: JSON dos contratos existentes, XML/SOAP com folhas conhecidas e layouts posicionais do catalogo, incluindo exportacoes SA com MULTICALCULO, requests/responses HDI de cotacao/proposta e SOAP de busca de modelos. Requests de proposta e cotacao possuem contratos separados porque suas colecoes diferem. Formato e encoding sao avaliados por entrada, sem confiar na extensao.

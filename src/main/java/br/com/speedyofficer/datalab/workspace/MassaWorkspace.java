@@ -1,6 +1,7 @@
 package br.com.speedyofficer.datalab.workspace;
 
 import br.com.speedyofficer.datalab.catalog.Catalog;
+import br.com.speedyofficer.datalab.files.ZipSanitizer;
 import br.com.speedyofficer.datalab.sanitization.Sanitizer;
 import br.com.speedyofficer.datalab.scenario.ScenarioImport;
 
@@ -36,6 +37,9 @@ public final class MassaWorkspace {
             String catalogHash, String productContext) {
     }
 
+    public record ZipReview(ZipSanitizer.Result result, Workspace workspace) {
+    }
+
     public record Edit(String fieldId, String value) {
     }
 
@@ -63,6 +67,10 @@ public final class MassaWorkspace {
 
     public Workspace load(ScenarioImport.Request request) {
         return loader.load(request);
+    }
+
+    public ZipReview reviewZip(ZipSanitizer.Request request) {
+        return loader.reviewZip(request);
     }
 
     public ExportResult export(ExportRequest request) {
