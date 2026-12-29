@@ -16,6 +16,83 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ZipSanitizerTest extends ZipFixture {
 
+    private static final String CONFIRMATION = "<Envelope><Body><ConfPropostaSantanderResponse><dsSaida>"
+            + "<Documento>\r\n<NumeroDocumento>000001</NumeroDocumento>"
+            + "<Automovel><CONDUTORES><Nome>Pessoa Fictícia</Nome></CONDUTORES></Automovel>"
+            + "<Parcelas><DescCobrancaParc>Cartão de crédito</DescCobrancaParc>"
+            + "<DescTipoPagto>Cartão de crédito- Plano 12 x</DescTipoPagto></Parcelas>"
+            + "<ErroMsg><MsgDescricao>Documento Off-Line com Divergencia nos dados de Vistoria Previa (Nao Necessita)"
+            + "</MsgDescricao></ErroMsg>\r\n</Documento></dsSaida></ConfPropostaSantanderResponse></Body></Envelope>";
+
+    @Test
+    void linkedQuotationAndConfirmationKeepReferencesAndShareDocumentReplacement() throws Exception {
+        String document = "<NumeroDocumento>000001</NumeroDocumento><NumCotacaoExterno>000002</NumCotacaoExterno>"
+                + "<Cliente><CPFCNPJ>52998224725</CPFCNPJ></Cliente>";
+        String quotation = "<Envelope><Body><CalcularCotacaoSantanderResponse><dsSaida><Documento>\r\n"
+                + document + "<ErroMsg><MsgDescricao>Ajuste de IS da Cobertura Adicional Guincho Sem Limite KM"
+                + "  (0001). De   0,00 Para  1.000,00</MsgDescricao></ErroMsg>"
+                + "</Documento></dsSaida></CalcularCotacaoSantanderResponse></Body></Envelope>";
+        String confirmation = CONFIRMATION.replace("<NumeroDocumento>000001</NumeroDocumento>", document);
+        String archive = zip(Map.of("calculo.xml", utf8(quotation), "proposta.xml", utf8(confirmation)));
+        var inspection = tool.inspect(new ZipSanitizer.InspectRequest(archive));
+        assertEquals(2, inspection.entries().size());
+        var result = tool.sanitize(new ZipSanitizer.Request(archive, null, null, null, true));
+        assertFalse(result.partial());
+        var files = unzip(result.contentBase64());
+        String sanitized = new String(files.get("calculo.xml"), StandardCharsets.UTF_8);
+        String cpf = sanitized.substring(sanitized.indexOf("<CPFCNPJ>") + "<CPFCNPJ>".length(),
+                sanitized.indexOf("</CPFCNPJ>"));
+        assertNotEquals("52998224725", cpf);
+        assertTrue(cpf.matches("[0-9]{11}"));
+        assertEquals(quotation.replace("52998224725", cpf), sanitized);
+        assertTrue(new String(files.get("proposta.xml"), StandardCharsets.UTF_8)
+                .contains(document.replace("52998224725", cpf)));
+    }
+
+    @Test
+    void confirmationPreservesPaymentAndNoticesOutsideNameEdit() throws Exception {
+        String archive = zip(Map.of("resposta.xml", utf8(CONFIRMATION)));
+        var entry = tool.inspect(new ZipSanitizer.InspectRequest(archive)).entries().get(0);
+        assertEquals("ACHDI-SOAP-ConfPropostaSantanderResponse", entry.contract());
+        var result = tool.sanitize(new ZipSanitizer.Request(archive, null, null, null, true));
+        assertFalse(result.partial());
+        String output = new String(unzip(result.contentBase64()).values().iterator().next(), StandardCharsets.UTF_8);
+        assertFalse(output.contains("Pessoa Fictícia"));
+        assertEquals(CONFIRMATION, output.replaceFirst("<Nome>[^<]+</Nome>", "<Nome>Pessoa Fictícia</Nome>"));
+        int start = utf8(CONFIRMATION.substring(0, CONFIRMATION.indexOf("Pessoa Fictícia"))).length;
+        int end = start + utf8("Pessoa Fictícia").length;
+        assertFalse(result.edits().isEmpty());
+        for (var edit : result.edits()) {
+            assertTrue(edit.startByte() >= start && edit.endByte() <= end);
+        }
+    }
+
+    @Test
+    void confirmationBlocksAttachmentsUnknownTextAndUnclassifiedFields() throws Exception {
+        for (String body : List.of(
+                CONFIRMATION.replace("<Parcelas>", "<PDF>JVBERi0xLjQ=</PDF><Parcelas>"),
+                CONFIRMATION.replace("<Nome>", "<DataNasc>01/01/1980</DataNasc><Nome>"),
+                CONFIRMATION.replace("Plano 12 x", "Plano 13 x"),
+                CONFIRMATION.replace("Plano 12 x", "Plano 1 x Pessoa Fictícia"),
+                CONFIRMATION.replace("(Nao Necessita)", "(Nao Necessita) Pessoa Fictícia"),
+                CONFIRMATION.replace("<Parcelas>", "<CampoNovo>texto</CampoNovo><Parcelas>"))) {
+            String archive = zip(Map.of("resposta.xml", utf8(body)));
+            assertThrows(IllegalArgumentException.class,
+                    () -> tool.sanitize(new ZipSanitizer.Request(archive, null, null, null, true)));
+        }
+    }
+
+    @Test
+    void conflictingConfirmationEncodingReportsOriginAndBlocksExport() throws Exception {
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + CONFIRMATION;
+        String archive = zip(Map.of("resposta.xml", body.getBytes(Charset.forName("windows-1252"))));
+        var entry = tool.inspect(new ZipSanitizer.InspectRequest(archive)).entries().get(0);
+        assertNull(entry.encoding());
+        assertTrue(entry.diagnostic().contains("codificação declarada"));
+        assertThrows(IllegalArgumentException.class,
+                () -> tool.sanitize(new ZipSanitizer.Request(archive, null, null, null, true)));
+    }
+
     @Test
     void recognizesJavaQuotationFieldsAndSanitizesSocialNameWithoutChangingDiscounts() throws Exception {
         String input = "{\"nomeSeguradora\":\"SA\",\"PostBackUrl\":\"\",\"NomeSegurado\":\"Pessoa Original\",\"NomeSocialSegurado\":\"Pessoa Social\",\"DescontoContaCorrentePercentual\":12,\"DescontoContaCorrentePremio\":1500}";

@@ -156,7 +156,8 @@ final class ObservationSanitizer implements SanitizationContext.Messages {
             return text.substring(0, m.start(1)) + plate + text.substring(m.end(1), m.start(2)) + vin
                     + text.substring(m.end(2));
         }
-        if (PartnerMessagePolicy.business(text) || AchdiPolicies.partnerBusiness(text)) {
+        if (PartnerMessagePolicy.business(text) || AchdiPolicies.partnerBusiness(text)
+                || AchdiPolicies.soapMessage(ctx.contract, path, text)) {
             ctx.note(file, path, "PRESERVE", "PARTNER_BUSINESS_MESSAGE_RECOGNIZED");
             return text;
         }

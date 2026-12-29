@@ -320,7 +320,7 @@ Contratos de sanitizacao cotejados com os DTOs Java de cotacao/proposta e layout
 
 ## Contratos de origem e SOAP legado
 
-Retornos AC de proposta aceitam os campos opcionais do DTO Java; Voucher nao nulo continua sujeito a revisao. Parcelas e cartoes SOAP usam politicas de titular, documento, telefone, conta e token; descricoes de pagamento aceitam somente Boleto, Cartao de Credito e Debito em Conta (com os acentos do contrato). Contas Itaú 341 preservam agencia, digito e validade original. O retorno de cotacao XML usa a raiz exata retorno e itens PlanoPagamento; mensagens continuam sujeitas a suas politicas.
+Retornos AC de proposta aceitam os campos opcionais do DTO Java; Voucher nao nulo continua sujeito a revisao. Parcelas e cartoes SOAP usam politicas de titular, documento, telefone, conta e token. As descrições de pagamento aceitam Boleto, Cartão de Crédito e Débito em Conta, com variantes específicas na confirmação de proposta HDI. Contas Itaú 341 preservam agencia, digito e validade original. O retorno de cotacao XML usa a raiz exata retorno e itens PlanoPagamento; mensagens continuam sujeitas a suas politicas.
 
 XML Windows-1252 sem declaracao de encoding e sem BOM e reconhecido automaticamente somente quando corresponde a um unico contrato SOAP completo. Declaracoes contraditorias, campos desconhecidos e mensagens sem politica continuam sem sanitizacao automatica. O encoding e os bytes fora dos intervalos editados sao preservados. Entradas sem tratamento bloqueiam a exportacao.
 
@@ -364,6 +364,8 @@ POST /api/sanitize aceita project em cada item de files. POST /api/sanitize/file
 ## Diagnóstico da inspeção
 
 A resposta de POST /api/sanitize/file/inspect e cada entrada de POST /api/sanitize/zip/inspect podem incluir diagnostic, uma mensagem para o operador. Quando não há aviso, o valor é null. O frontend também funciona com respostas antigas sem esse campo. Para ZIPs bloqueados, a tela exibe até cinco índices e informa quantas entradas adicionais precisam de revisão.
+
+Quando a declaração XML indica uma codificação inválida, incompatível com os bytes ou sem suporte, a inspeção devolve `encoding: null` e orienta conferir a exportação na origem. O envio desse arquivo avulso para sanitização retorna HTTP 400 com o diagnóstico. Consulte as [regras de confirmação de proposta HDI](ACHDI-SANITIZER.md) para planos de pagamento, mensagens e campos sujeitos a revisão.
 
 Nos batches com cabeçalho HE reconhecido de HDI ou SA, a análise compara os registros com os layouts do projeto indicado. Nos arquivos iniciados por 01, usa as referências de envio do Santander sem deduzir a seguradora. Quando possível, mostra a quantidade de registros compatíveis e a primeira divergência, com número da linha física, código conhecido e comprimentos em posições. Linhas em branco não contam como registros. Os tamanhos não representam bytes em UTF-8 multibyte.
 

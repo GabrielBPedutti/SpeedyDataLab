@@ -7760,6 +7760,10 @@
           "name": "Nome",
           "action": "NAME"
         },
+        "Envelope.Body.ConfPropostaSantanderResponse.dsSaida.Documento.Automovel.CONDUTORES.DataNasc": {
+          "name": "DataNasc",
+          "action": "REVIEW"
+        },
         "Envelope.Body.ConfPropostaSantanderResponse.dsSaida.Documento.Automovel.CONDUTORES.Ramo": {
           "name": "Ramo",
           "action": "PRESERVE"
@@ -7986,7 +7990,7 @@
         },
         "Envelope.Body.ConfPropostaSantanderResponse.dsSaida.Documento.Parcelas.DescCobrancaParc": {
           "name": "DescCobrancaParc",
-          "action": "ACHDI_PAYMENT_LABEL"
+          "action": "ACHDI_PROPOSAL_PAYMENT"
         },
         "Envelope.Body.ConfPropostaSantanderResponse.dsSaida.Documento.Parcelas.TipCotacao": {
           "name": "TipCotacao",
@@ -8002,7 +8006,7 @@
         },
         "Envelope.Body.ConfPropostaSantanderResponse.dsSaida.Documento.Parcelas.DescTipoPagto": {
           "name": "DescTipoPagto",
-          "action": "ACHDI_PAYMENT_LABEL"
+          "action": "ACHDI_PROPOSAL_PLAN"
         },
         "Envelope.Body.ConfPropostaSantanderResponse.dsSaida.Documento.Parcelas.VlrParcela": {
           "name": "VlrParcela",

@@ -57,7 +57,7 @@ Numero em Cliente dos requests/responses SA HDI e numero do endereco, conforme u
 
 ## Contratos de origem e SOAP legado
 
-Retornos AC de proposta aceitam os campos opcionais do DTO Java; Voucher nao nulo continua sujeito a revisao. Parcelas e cartoes SOAP usam politicas de titular, documento, telefone, conta e token; descricoes de pagamento aceitam somente Boleto, Cartao de Credito e Debito em Conta (com os acentos do contrato). Contas Itaú 341 preservam agencia, digito e validade original. O retorno de cotacao XML usa a raiz exata retorno e itens PlanoPagamento; mensagens continuam sujeitas a suas politicas.
+Retornos AC de proposta aceitam os campos opcionais do DTO Java; Voucher nao nulo continua sujeito a revisao. Parcelas e cartoes SOAP usam politicas de titular, documento, telefone, conta e token. As descricoes de pagamento aceitam Boleto, Cartao de Credito e Debito em Conta (com os acentos do contrato). A [confirmação de proposta HDI](ACHDI-SANITIZER.md) possui variantes específicas de cobrança e plano. Contas Itaú 341 preservam agencia, digito e validade original. O retorno de cotacao XML usa a raiz exata retorno e itens PlanoPagamento; mensagens continuam sujeitas a suas politicas.
 
 XML Windows-1252 sem declaracao de encoding e sem BOM e reconhecido automaticamente somente quando corresponde a um unico contrato SOAP completo. Declaracoes contraditorias, campos desconhecidos e mensagens sem politica continuam sem sanitizacao automatica. O encoding e os bytes fora dos intervalos editados sao preservados. Entradas sem tratamento bloqueiam a exportacao.
 

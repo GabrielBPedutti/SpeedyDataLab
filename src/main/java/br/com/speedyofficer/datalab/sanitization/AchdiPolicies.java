@@ -9,6 +9,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 final class AchdiPolicies {
 
+    // Some HDI responses contain a misdecoded label inside an otherwise valid UTF-8 envelope.
+    private static final String LEGACY_VALIDITY_PREFIX = new String(
+            "Cotação válida até ".getBytes(java.nio.charset.StandardCharsets.UTF_8),
+            java.nio.charset.StandardCharsets.ISO_8859_1);
+    private static final Set<String> PAYMENT_LABELS = Set.of("Boleto", "Cartão de Crédito", "Débito em Conta");
     private static final List<String> FIXED = new ArrayList<>();
     static {
         try (var in = AchdiPolicies.class.getResourceAsStream("/catalog/sanitizer-achdi-message-literals.json")) {
@@ -44,7 +49,10 @@ final class AchdiPolicies {
             return true;
         }
         return switch (action) {
-            case "ACHDI_PAYMENT_LABEL" -> Set.of("Boleto", "Cartão de Crédito", "Débito em Conta").contains(value);
+            case "ACHDI_PAYMENT_LABEL" -> PAYMENT_LABELS.contains(value);
+            case "ACHDI_PROPOSAL_PAYMENT" -> PAYMENT_LABELS.contains(value) || value.equals("Cartão de crédito");
+            case "ACHDI_PROPOSAL_PLAN" -> PAYMENT_LABELS.contains(value)
+                    || value.matches("(?:Débito em Conta|Cartão de crédito)- Plano (?:[1-9]|1[0-2]) x");
             case "ACHDI_ORIGIN_LABEL" -> literal(value, "Cota\u00e7\u00e3o On-Line");
             case "ACHDI_DIFFERENTIALS" -> literal(value,
                     "HDI Bate-pronto: maior agilidade no atendimento de sinistro. Rede de oficinas referenciadas com garantia de serviço e desconto na Franquia.");
@@ -56,6 +64,33 @@ final class AchdiPolicies {
             case "ACHDI_COVERAGE_MESSAGE" -> coverage(value);
             default -> false;
         };
+    }
+
+    static boolean soapMessage(String contract, String path, String value) {
+        if ("ACHDI-SOAP-CalcularCotacaoSantanderResponse".equals(contract)
+                && path.equals("Envelope.Body.CalcularCotacaoSantanderResponse.dsSaida.Documento.ErroMsg.MsgDescricao")) {
+            if (value.startsWith(LEGACY_VALIDITY_PREFIX)) {
+                return PartnerMessagePolicy.business("Cotação válida até "
+                        + value.substring(LEGACY_VALIDITY_PREFIX.length()));
+            }
+            String amount = "[0-9]{1,3}(?:\\.[0-9]{3}){0,2},[0-9]{2}";
+            return value.matches("Ajuste de IS da Cobertura Adicional "
+                    + "(?:Faróis, Lanternas, Retrov, Auxiliar|(?:0?[1-9]|[1-9][0-9]) Dias CR Automático"
+                    + "|Guincho Sem Limite KM)"
+                    + "  \\([0-9]{4}\\)\\. De +" + amount + " Para +" + amount);
+        }
+        return "ACHDI-SOAP-ConfPropostaSantanderResponse".equals(contract)
+                && path.equals("Envelope.Body.ConfPropostaSantanderResponse.dsSaida.Documento.ErroMsg.MsgDescricao")
+                && proposalMessage(value);
+    }
+
+    private static boolean proposalMessage(String value) {
+        return value.equals("Documento Off-Line com Divergencia nos dados de Vistoria Previa (Nao Necessita)")
+                || value.equals("Os seguintes problemas foram encontrados na efetivação da proposta: ")
+                || value.matches("Item [0-9]{6} Sujeito a solicitação de Vistoria Prévia após confirmação "
+                        + "dos dados da apólice anterior  ")
+                || value.matches("Apólice anterior do item [0-9]{6} deve ser informada no caso de renovação "
+                        + "\\[AJP[0-9]{3}\\]");
     }
 
     static boolean partnerBusiness(String value) {

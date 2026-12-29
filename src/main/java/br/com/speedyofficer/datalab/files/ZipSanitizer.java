@@ -369,6 +369,9 @@ public final class ZipSanitizer {
         String diagnostic = null;
         if (format.equals("BATCH") && "UTF-8".equals(encoding) && text.chars().anyMatch(c -> c > 127)) {
             diagnostic = BatchDiagnostic.MULTIBYTE;
+        } else if (declaredEncoding && encoding == null) {
+            diagnostic = "A codificação declarada no XML é inválida, incompatível com os bytes ou não suportada. "
+                    + "Confira a exportação na origem.";
         } else if (format.equals("UNSUPPORTED")) {
             diagnostic = BatchDiagnostic.explain(catalog, text != null ? text : legacyHint);
             if (diagnostic == null) {

@@ -28,6 +28,54 @@ class AchdiContractsTest {
     }
 
     @Test
+    void coverageAdjustmentsRequireExactQuotationMessageAndCurrencyFormat() {
+        String template = "<Envelope><Body><CalcularCotacaoSantanderResponse><dsSaida><Documento>"
+                + "<ErroMsg><MsgDescricao>%s</MsgDescricao></ErroMsg>"
+                + "</Documento></dsSaida></CalcularCotacaoSantanderResponse></Body></Envelope>";
+        String contract = "ACHDI-SOAP-CalcularCotacaoSantanderResponse";
+        String validity = new String("Cotação válida até 15/01/2027 (AJC36).".getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.ISO_8859_1);
+        String legacy = template.formatted(validity);
+        assertEquals(legacy, content(sanitize(legacy, "XML", contract)));
+        assertThrows(IllegalArgumentException.class,
+                () -> sanitize(template.formatted(validity + " Pessoa Fictícia"), "XML", contract));
+        assertThrows(IllegalArgumentException.class, () -> sanitize(legacy.replace("CalcularCotacao", "ConfProposta"),
+                "XML", "ACHDI-SOAP-ConfPropostaSantanderResponse"));
+        for (String label : List.of("Faróis, Lanternas, Retrov, Auxiliar", "07 Dias CR Automático", "10 Dias CR Automático",
+                "Guincho Sem Limite KM")) {
+            String message = "Ajuste de IS da Cobertura Adicional " + label + "  (0001). De 0,00 Para 1.234,56";
+            String xml = template.formatted(message);
+            assertEquals(xml, content(sanitize(xml, "XML", contract)));
+            for (String invalid : List.of(message + " Pessoa Fictícia", message.replace(label, "Cobertura Nova"),
+                    message.replace("1.234,56", "1.23,56"), message.replace("0001", "0001X"))) {
+                assertThrows(IllegalArgumentException.class, () -> sanitize(template.formatted(invalid), "XML", contract));
+            }
+            assertThrows(IllegalArgumentException.class, () -> sanitize(xml.replace("CalcularCotacao", "ConfProposta"),
+                    "XML", "ACHDI-SOAP-ConfPropostaSantanderResponse"));
+        }
+    }
+
+    @Test
+    void proposalNoticesAreLimitedToConfirmationAndRejectExtraText() {
+        String contract = "ACHDI-SOAP-ConfPropostaSantanderResponse";
+        String template = "<Envelope><Body><ConfPropostaSantanderResponse><dsSaida><Documento>"
+                + "<Parcelas><DescTipoPagto>Débito em Conta- Plano 1 x</DescTipoPagto></Parcelas>"
+                + "<ErroMsg><MsgDescricao>%s</MsgDescricao></ErroMsg>"
+                + "</Documento></dsSaida></ConfPropostaSantanderResponse></Body></Envelope>";
+        for (String notice : List.of("Os seguintes problemas foram encontrados na efetivação da proposta: ",
+                "Item 000001 Sujeito a solicitação de Vistoria Prévia após confirmação dos dados da apólice anterior  ",
+                "Apólice anterior do item 000001 deve ser informada no caso de renovação [AJP001]")) {
+            String xml = template.formatted(notice);
+            assertEquals(xml, content(sanitize(xml, "XML", contract)));
+            assertThrows(IllegalArgumentException.class,
+                    () -> sanitize(template.formatted(notice + "Pessoa Fictícia"), "XML", contract));
+            String quotation = xml.replace("ConfProposta", "CalcularCotacao").replace("- Plano 1 x", "");
+            assertThrows(IllegalArgumentException.class,
+                    () -> sanitize(quotation, "XML", "ACHDI-SOAP-CalcularCotacaoSantanderResponse"));
+        }
+    }
+
+    @Test
     void proposalDriverDocumentMatchesQuotation() throws Exception {
         String cpf = "52998224725";
         String quotation = "{\"nomeSeguradora\":\"HDI\",\"PostBackUrl\":\"https://testador.multitabelas.com.br/cotacao\",\"CPFCondutor\":\""

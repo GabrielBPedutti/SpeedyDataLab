@@ -3,6 +3,8 @@ package br.com.speedyofficer.datalab.server;
 import br.com.speedyofficer.datalab.catalog.Catalog;
 import br.com.speedyofficer.datalab.execution.CampaignEngine;
 import br.com.speedyofficer.datalab.execution.ExecutionEngine;
+import br.com.speedyofficer.datalab.files.FileSanitization;
+import br.com.speedyofficer.datalab.files.ZipSanitizer;
 import br.com.speedyofficer.datalab.storage.BundleStore;
 import br.com.speedyofficer.datalab.storage.ExecutionHistory;
 
@@ -20,6 +22,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ApiSurfaceTest {
+
+    @Test
+    void fileAndZipInspectionsExposeEncodingAndDiagnostic() throws Exception {
+        for (Class<?> type : Set.of(FileSanitization.Inspection.class, ZipSanitizer.Entry.class)) {
+            assertEquals(String.class, type.getMethod("encoding").getReturnType());
+            assertEquals(String.class, type.getMethod("diagnostic").getReturnType());
+        }
+    }
 
     @Test
     void preservesPublicRoutes() {
