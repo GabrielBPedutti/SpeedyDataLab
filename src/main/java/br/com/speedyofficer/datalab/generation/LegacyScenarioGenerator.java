@@ -23,157 +23,182 @@ import static br.com.speedyofficer.datalab.model.Model.Step;
 
 final class LegacyScenarioGenerator {
 
-    private final Catalog catalog;
-    private final BasePayloads payloads;
+    private final Catalog catalogoDeContratos;
+    private final BasePayloads geradorDeConteudos;
 
-    LegacyScenarioGenerator(Catalog catalog, BasePayloads payloads) {
-        this.catalog = catalog;
-        this.payloads = payloads;
+    LegacyScenarioGenerator(Catalog catalogo, BasePayloads conteudos) {
+        this.catalogoDeContratos = catalogo;
+        this.geradorDeConteudos = conteudos;
     }
 
-    ScenarioBundle generate(ScenarioSpec spec) {
-        JsonNode product = catalog.product(spec.product());
-        if (!PayloadConventions.contains(product.path("channels"), spec.channel())) {
-            throw new IllegalArgumentException("Canal indisponivel para " + spec.product());
+    ScenarioBundle gerarCenario(ScenarioSpec especificacao) {
+        JsonNode produto = catalogoDeContratos.product(especificacao.product());
+        if (!PayloadConventions.contemOpcao(produto.path("channels"), especificacao.channel())) {
+            throw new IllegalArgumentException("Canal indisponivel para " + especificacao.product());
         }
-        if (!PayloadConventions.contains(product.path("profiles"), spec.profile())) {
+        if (!PayloadConventions.contemOpcao(produto.path("profiles"), especificacao.profile())) {
             throw new IllegalArgumentException("Perfil indisponivel");
         }
-        for (String m : spec.movements()) {
-            if (!PayloadConventions.contains(product.path("movements"), m)) {
-                throw new IllegalArgumentException("Movimento indisponivel: " + m);
+
+        for (String movimento : especificacao.movements()) {
+            if (!PayloadConventions.contemOpcao(produto.path("movements"), movimento)) {
+                throw new IllegalArgumentException("Movimento indisponivel: " + movimento);
             }
         }
-        if (spec.channel().equals("JSON") && spec.movements()
+        if (especificacao.channel().equals("JSON") && especificacao.movements()
                 .stream()
-                .anyMatch(m -> !List.of("COTACAO", "CRIVO", "EMISSAO", "VISTORIA").contains(m))) {
+                .anyMatch(movimento -> !List.of("COTACAO", "CRIVO", "EMISSAO", "VISTORIA").contains(movimento))) {
             throw new IllegalArgumentException("Movimento exige continuidade batch");
         }
-        List<String> sequence = new ArrayList<>();
-        if (!spec.isolated()) {
-            if (spec.channel().equals("JSON") && !spec.movements().contains("COTACAO")
-                    && spec.movements().stream().anyMatch(m -> !m.equals("COTACAO"))) {
-                sequence.add("COTACAO");
+
+        List<String> sequencia = new ArrayList<>();
+        if (!especificacao.isolated()) {
+            if (especificacao.channel().equals("JSON") && !especificacao.movements().contains("COTACAO")
+                    && especificacao.movements().stream().anyMatch(movimento -> !movimento.equals("COTACAO"))) {
+                sequencia.add("COTACAO");
             }
-            if (!spec.channel().equals("JSON") && !spec.movements().contains("EMISSAO")
-                    && spec.movements().stream().anyMatch(m -> !m.equals("EMISSAO") && !m.equals("RECUSA"))) {
-                sequence.add("EMISSAO");
+            if (!especificacao.channel().equals("JSON") && !especificacao.movements().contains("EMISSAO")
+                    && especificacao.movements().stream().anyMatch(movimento -> !movimento.equals("EMISSAO")
+                        && !movimento.equals("RECUSA"))) {
+                sequencia.add("EMISSAO");
             }
         }
-        for (String m : spec.movements()) {
-            sequence.add(m);
+
+        for (String movimento : especificacao.movements()) {
+            sequencia.add(movimento);
         }
-        if (spec.isolated() && sequence.stream().anyMatch(m -> !List.of("EMISSAO", "COTACAO").contains(m))
-                && !spec.options().containsKey("existingPolicy")) {
+        if (especificacao.isolated() && sequencia.stream().anyMatch(movimento -> !List.of("EMISSAO", "COTACAO")
+                .contains(movimento))
+                && !especificacao.options().containsKey("existingPolicy")) {
             throw new IllegalArgumentException("Movimento isolado exige options.existingPolicy");
         }
-        for (Mutation mutation : spec.mutations()) {
-            var def = MutationEngine.definition(mutation.id());
-            if (!def.formats().contains("JOURNEY") && !def.formats().contains(spec.channel())) {
-                throw new IllegalArgumentException("Mutacao incompativel: " + def.id());
+
+        for (Mutation mutacaoDoCenario : especificacao.mutations()) {
+            var definicao = MutationEngine.definition(mutacaoDoCenario.id());
+            if (!definicao.formats().contains("JOURNEY") && !definicao.formats().contains(especificacao.channel())) {
+                throw new IllegalArgumentException("Mutacao incompativel: " + definicao.id());
             }
-            if (def.formats().contains("JOURNEY")) {
-                switch (def.id()) {
+            if (definicao.formats().contains("JOURNEY")) {
+                switch (definicao.id()) {
                     case "MOVEMENT_DUPLICATE":
-                        sequence.add(sequence.get(sequence.size() - 1));
+                        sequencia.add(sequencia.get(sequencia.size() - 1));
                         break;
                     case "MOVEMENT_REORDER":
-                        Collections.reverse(sequence);
+                        Collections.reverse(sequencia);
                         break;
                     case "PREREQUISITE_MISSING":
-                        if (sequence.size() < 2) {
+                        if (sequencia.size() < 2) {
                             throw new IllegalArgumentException("Jornada sem pre-condicao removivel");
                         }
-                        sequence.remove(0);
+                        sequencia.remove(0);
                         break;
                 }
             }
         }
-        Synthetic random = new Synthetic(spec.seed());
-        Map<String, Object> resolved = payloads.identity(spec, random);
-        List<Artifact> artifacts = new ArrayList<>();
-        List<Step> steps = new ArrayList<>();
-        int index = 0;
-        String previous = null;
-        for (String movement : sequence) {
-            String stepId = String.format("%02d", ++index);
-            List<String> names = new ArrayList<>();
-            if (movement.equals("RENOVACAO")) {
-                resolved.put("previousPolicy", resolved.get("policyFull"));
-                resolved.put("proposal", "8" + random.digits("renewal:" + stepId + ":proposal", 11));
-                resolved.put("policyNumber", random.digits("renewal:" + stepId + ":policy", 6));
-                resolved.put("policyFull", "04." + resolved.get("branch") + ".904." + resolved.get("policyNumber"));
-                resolved.put("startDate", spec.referenceDate().plusYears(1).toString());
-                resolved.put("endDate", spec.referenceDate().plusYears(2).toString());
+
+        Synthetic aleatorio = new Synthetic(especificacao.seed());
+        Map<String, Object> resolvido = geradorDeConteudos.montarIdentidade(especificacao, aleatorio);
+        List<Artifact> artefatos = new ArrayList<>();
+        List<Step> passos = new ArrayList<>();
+        int indice = 0;
+        String anterior = null;
+
+        for (String movimentoDeclarado : sequencia) {
+            String identificadorPasso = String.format("%02d", ++indice);
+            List<String> nomes = new ArrayList<>();
+            if (movimentoDeclarado.equals("RENOVACAO")) {
+                resolvido.put("previousPolicy", resolvido.get("policyFull"));
+                resolvido.put("proposal", "8" + aleatorio.digits("renewal:" + identificadorPasso + ":proposal", 11));
+                resolvido.put("policyNumber", aleatorio.digits("renewal:" + identificadorPasso + ":policy", 6));
+                resolvido.put("policyFull", "04." + resolvido.get("branch") + ".904." + resolvido.get("policyNumber"));
+                resolvido.put("startDate", especificacao.referenceDate().plusYears(1).toString());
+                resolvido.put("endDate", especificacao.referenceDate().plusYears(2).toString());
             }
-            resolved.put(stepId + ".identity",
-                    new LinkedHashMap<>(resolved.entrySet()
+            resolvido.put(identificadorPasso + ".identity",
+                    new LinkedHashMap<>(resolvido.entrySet()
                             .stream()
-                            .filter(e -> !e.getKey().contains("."))
+                            .filter(itemDoMapa -> !itemDoMapa.getKey().contains("."))
                             .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue,
-                                    (a, b) -> a, LinkedHashMap::new))));
-            if (spec.channel().equals("JSON")) {
-                String contract = switch (movement) {
+                                    (artefato, artefatoCorrespondente) -> artefato, LinkedHashMap::new))));
+            if (especificacao.channel().equals("JSON")) {
+                String contrato = switch (movimentoDeclarado) {
                     case "COTACAO" -> "CotacaoRequest";
                     case "CRIVO" -> "CrivoRequest";
                     case "VISTORIA" -> "VistoriaRequest";
                     default -> "PropostaRequest";
                 };
-                Map<String, Object> data = payloads.jsonFields(contract, spec, resolved, movement);
-                resolved.put(stepId + ".payload", data);
-                names.add(ArtifactWriter.add(artifacts, stepId + "-" + movement.toLowerCase(Locale.ROOT) + ".json",
-                        movement, "JAVA", "JSON", StandardCharsets.UTF_8, ArtifactWriter.bytes(data), spec));
+                Map<String, Object> dados = geradorDeConteudos.montarCamposJson(contrato, especificacao, resolvido,
+                        movimentoDeclarado);
+                resolvido.put(identificadorPasso + ".payload", dados);
+                nomes.add(ArtifactWriter.adicionarArtefato(artefatos, identificadorPasso + "-"
+                        + movimentoDeclarado.toLowerCase(Locale.ROOT) + ".json",
+                        movimentoDeclarado, "JAVA", "JSON", StandardCharsets.UTF_8, ArtifactWriter.obterBytes(dados),
+                                especificacao));
             } else {
-                if (movement.equals("EMISSAO") && spec.channel().equals("XML")) {
-                    Map<String, Object> data = payloads.jsonFields("PropostaRequest", spec, resolved, movement);
-                    resolved.put(stepId + ".payload", data);
-                    names.add(ArtifactWriter.add(artifacts, stepId + "-emissao.xml", movement, "SOAP", "XML",
-                            StandardCharsets.UTF_8, payloads.soap(data, spec).getBytes(StandardCharsets.UTF_8), spec));
-                } else if (movement.equals("EMISSAO")) {
-                    names.add(
-                            ArtifactWriter.add(artifacts,
-                                    "Envio_Emissao_Proposta_Std_Auto_" + resolved.get("proposal") + "_" + stepId
+                if (movimentoDeclarado.equals("EMISSAO") && especificacao.channel().equals("XML")) {
+                    Map<String, Object> dados = geradorDeConteudos.montarCamposJson("PropostaRequest", especificacao,
+                            resolvido,
+                            movimentoDeclarado);
+                    resolvido.put(identificadorPasso + ".payload", dados);
+                    nomes.add(ArtifactWriter.adicionarArtefato(artefatos, identificadorPasso + "-emissao.xml",
+                            movimentoDeclarado,
+                            "SOAP", "XML",
+                            StandardCharsets.UTF_8, geradorDeConteudos.montarSoap(dados,
+                                    especificacao).getBytes(StandardCharsets.UTF_8), especificacao));
+                } else if (movimentoDeclarado.equals("EMISSAO")) {
+                    nomes.add(
+                            ArtifactWriter.adicionarArtefato(artefatos,
+                                    "Envio_Emissao_Proposta_Std_Auto_" + resolvido.get("proposal") + "_"
+                                            + identificadorPasso
                                             + ".txt",
-                                    movement, "IDA", "BATCH", PayloadConventions.encoding(spec),
-                                    payloads.batch(catalog.layoutFor(spec.product(), movement, "IDA"), movement, spec,
-                                            resolved),
-                                    spec));
+                                    movimentoDeclarado, "IDA", "BATCH", PayloadConventions.obterCodificacao(especificacao),
+                                    geradorDeConteudos.montarRegistroBatch(catalogoDeContratos.layoutFor(especificacao.product(), movimentoDeclarado,
+                                            "IDA"), movimentoDeclarado, especificacao,
+                                            resolvido),
+                                    especificacao));
                 }
-                if (!movement.equals("EMISSAO") || !spec.isolated()) {
-                    String layout = catalog.layoutFor(spec.product(), movement, "VOLTA");
-                    String type = switch (movement) {
+                if (!movimentoDeclarado.equals("EMISSAO") || !especificacao.isolated()) {
+                    String layout = catalogoDeContratos.layoutFor(especificacao.product(), movimentoDeclarado, "VOLTA");
+                    String tipo = switch (movimentoDeclarado) {
                         case "PARCELA" -> "COBR_P2";
                         case "COMISSAO" -> "COMISS_C4";
                         case "RECUSA" -> "DEV";
                         default -> "DOC";
                     };
-                    names.add(ArtifactWriter.add(artifacts,
-                            "hdi2std_" + type + "_" + resolved.get("policyNumber") + "_" + stepId + ".txt", movement,
-                            "VOLTA", "BATCH", PayloadConventions.encoding(spec),
-                            payloads.batch(layout, movement, spec, resolved), spec));
+                    nomes.add(ArtifactWriter.adicionarArtefato(artefatos,
+                            "hdi2std_" + tipo + "_" + resolvido.get("policyNumber") + "_" + identificadorPasso
+                                    + ".txt", movimentoDeclarado,
+                            "VOLTA", "BATCH", PayloadConventions.obterCodificacao(especificacao),
+                            geradorDeConteudos.montarRegistroBatch(layout, movimentoDeclarado, especificacao,
+                                    resolvido), especificacao));
                 }
             }
-            steps.add(new Step(stepId, movement, previous == null ? List.of() : List.of(previous), names,
+            passos.add(new Step(identificadorPasso, movimentoDeclarado, anterior == null ? List.of()
+                    : List.of(anterior), nomes,
                     "VERIFY_PERSISTED_STATE"));
-            previous = stepId;
+            anterior = identificadorPasso;
         }
-        for (Mutation m : spec.mutations()) {
-            if (!MutationEngine.definition(m.id()).formats().contains("JOURNEY")
-                    && artifacts.stream().noneMatch(a -> a.mutations().contains(m))) {
-                throw new IllegalArgumentException("Nenhum artefato corresponde a mutacao " + m.id());
+
+        for (Mutation mutacao : especificacao.mutations()) {
+            if (!MutationEngine.definition(mutacao.id()).formats().contains("JOURNEY")
+                    && artefatos.stream().noneMatch(artefato -> artefato.mutations().contains(mutacao))) {
+                throw new IllegalArgumentException("Nenhum artefato corresponde a mutacao " + mutacao.id());
             }
         }
+
         try {
-            String id = Synthetic
+            String identificador = Synthetic
                     .hash(Catalog.JSON
-                            .writeValueAsBytes(new TreeMap<>(Map.of("spec", spec, "catalog", catalog.hash()))))
+                            .writeValueAsBytes(new TreeMap<>(Map.of("spec", especificacao, "catalog",
+                                catalogoDeContratos.hash()))))
                     .substring(0, 24);
-            return new ScenarioBundle(id, spec, resolved, List.copyOf(steps), List.copyOf(artifacts), List.of(
+            return new ScenarioBundle(identificador, especificacao, resolvido, List.copyOf(passos),
+                    List.copyOf(artefatos), List.of(
                     "Validacao estatica do contrato; aceite de negocio exige execucao e verificacao no ambiente.",
                     "Retornos simulados e bindings reais devem ser configurados no perfil de ambiente."),
-                    catalog.hash());
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+                    catalogoDeContratos.hash());
+        } catch (IOException excecao) {
+            throw new IllegalStateException(excecao);
         }
     }
 }

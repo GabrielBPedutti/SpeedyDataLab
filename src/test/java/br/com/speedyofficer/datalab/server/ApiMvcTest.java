@@ -29,20 +29,20 @@ class ApiMvcTest {
 
     @BeforeEach
     void setUp() {
-        var catalog = new Catalog();
-        mvc = standaloneSetup(new CatalogController(catalog), new SanitizationController(catalog),
-                new WorkspaceController(catalog))
+        var catalogo = new Catalog();
+        mvc = standaloneSetup(new CatalogController(catalogo), new SanitizationController(catalogo),
+                new WorkspaceController(catalogo))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
     }
 
     @Test
     void catalogRouteReturnsJson() throws Exception {
-        var response = mvc.perform(get("/api/catalog")).andReturn().getResponse();
-        assertEquals(200, response.getStatus());
-        var body = Catalog.JSON.readTree(response.getContentAsString());
-        assertTrue(body.isObject());
-        assertTrue(body.has("mutations"));
+        var resposta = mvc.perform(get("/api/catalog")).andReturn().getResponse();
+        assertEquals(200, resposta.getStatus());
+        var corpo = Catalog.JSON.readTree(resposta.getContentAsString());
+        assertTrue(corpo.isObject());
+        assertTrue(corpo.has("mutations"));
     }
 
     @Test
@@ -51,107 +51,114 @@ class ApiMvcTest {
         String payload = Catalog.JSON.createObjectNode().put("name", "teste.xml")
                 .put("contentBase64", Base64.getEncoder().encodeToString(xml.getBytes(StandardCharsets.ISO_8859_1)))
                 .toString();
-        var inspection = mvc.perform(post("/api/sanitize/file/inspect").contentType(MediaType.APPLICATION_JSON)
+        var inspecao = mvc.perform(post("/api/sanitize/file/inspect").contentType(MediaType.APPLICATION_JSON)
                 .content(payload)).andReturn().getResponse();
-        assertEquals(200, inspection.getStatus());
-        var body = Catalog.JSON.readTree(inspection.getContentAsByteArray());
-        assertTrue(body.path("encoding").isNull());
-        assertTrue(body.path("diagnostic").asText().contains("codificação declarada"));
-        var export = mvc.perform(post("/api/sanitize/file").contentType(MediaType.APPLICATION_JSON)
+        assertEquals(200, inspecao.getStatus());
+        var corpo = Catalog.JSON.readTree(inspecao.getContentAsByteArray());
+        assertTrue(corpo.path("encoding").isNull());
+        assertTrue(corpo.path("diagnostic").asText().contains("codificação declarada"));
+        var exportacao = mvc.perform(post("/api/sanitize/file").contentType(MediaType.APPLICATION_JSON)
                 .content(payload)).andReturn().getResponse();
-        assertEquals(400, export.getStatus());
-        assertEquals(body.path("diagnostic"), Catalog.JSON.readTree(export.getContentAsByteArray()).path("error"));
+        assertEquals(400, exportacao.getStatus());
+        assertEquals(corpo.path("diagnostic"), Catalog.JSON.readTree(exportacao.getContentAsByteArray()).path("error"));
     }
 
     @Test
     void invalidFileJsonReturnsBadRequest() throws Exception {
-        var response = mvc.perform(post("/api/sanitize/file")
+        var resposta = mvc.perform(post("/api/sanitize/file")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{invalid"))
                 .andReturn().getResponse();
-        assertEquals(400, response.getStatus());
-        var body = Catalog.JSON.readTree(response.getContentAsString());
-        assertEquals("Requisicao JSON invalida", body.path("error").asText());
+        assertEquals(400, resposta.getStatus());
+        var corpo = Catalog.JSON.readTree(resposta.getContentAsString());
+        assertEquals("Requisicao JSON invalida", corpo.path("error").asText());
     }
 
     @Test
     void zipReviewUsesExactSanitizedBytesAndOriginalEntryIndexes() throws Exception {
-        String input = """
+        String entrada = """
                 {"nomeSeguradora":"SA","PostBackUrl":"","NomeSegurado":"Pessoa Fictícia",
                 "NomeSocialSegurado":"Nome Social Fictício","DescontoContaCorrentePercentual":12,
                 "DescontoContaCorrentePremio":1500}
                 """;
-        String archive = reviewZipFixture("lote/cotação.json", "\uFEFF" + input);
-        var request = Catalog.JSON.createObjectNode().put("contentBase64", archive).put("preservePaths", true);
-        var response = mvc.perform(post("/api/generation/workspace/zip-review")
-                .contentType(MediaType.APPLICATION_JSON).content(request.toString())).andReturn().getResponse();
-        assertEquals(200, response.getStatus(), response.getContentAsString());
-        var body = Catalog.JSON.readTree(response.getContentAsByteArray());
-        var result = body.path("result");
-        assertFalse(result.path("partial").asBoolean(true));
-        assertEquals("EMPTY", result.path("entries").get(0).path("action").asText());
-        assertEquals("SANITIZED", result.path("entries").get(1).path("action").asText());
-        var workspace = body.path("workspace");
-        assertTrue(workspace.path("productContext").isNull());
-        assertEquals(result.path("report"), workspace.path("report"));
-        assertEquals(2, workspace.path("files").size());
-        var archiveFiles = ZipSanitizer.readEntries(result.path("contentBase64").asText());
-        for (int i = 0; i < 2; i++) {
-            var file = workspace.path("files").get(i);
-            String path = result.path("entries").get(i).path("outputPath").asText();
-            assertEquals("arquivo-" + (i + 1), file.path("id").asText());
-            assertEquals(path, file.path("name").asText());
-            assertArrayEquals(archiveFiles.get(path), Base64.getDecoder().decode(file.path("contentBase64").asText()));
+        String arquivoCompactado = montarZipParaRevisao("lote/cotação.json", "\uFEFF" + entrada);
+        var requisicao = Catalog.JSON.createObjectNode().put("contentBase64", arquivoCompactado)
+                .put("preservePaths", true);
+        var resposta = mvc.perform(post("/api/generation/workspace/zip-review")
+                .contentType(MediaType.APPLICATION_JSON).content(requisicao.toString())).andReturn().getResponse();
+        assertEquals(200, resposta.getStatus(), resposta.getContentAsString());
+        var corpo = Catalog.JSON.readTree(resposta.getContentAsByteArray());
+        var resultado = corpo.path("result");
+        assertFalse(resultado.path("partial").asBoolean(true));
+        assertEquals("EMPTY", resultado.path("entries").get(0).path("action").asText());
+        assertEquals("SANITIZED", resultado.path("entries").get(1).path("action").asText());
+        var massa = corpo.path("workspace");
+        assertTrue(massa.path("productContext").isNull());
+        assertEquals(resultado.path("report"), massa.path("report"));
+        assertEquals(2, massa.path("files").size());
+        var arquivosDoPacote = ZipSanitizer.readEntries(resultado.path("contentBase64").asText());
+
+        for (int indice = 0; indice < 2; indice++) {
+            var arquivo = massa.path("files").get(indice);
+            String caminho = resultado.path("entries").get(indice).path("outputPath").asText();
+            assertEquals("arquivo-" + (indice + 1), arquivo.path("id").asText());
+            assertEquals(caminho, arquivo.path("name").asText());
+            assertArrayEquals(arquivosDoPacote.get(caminho),
+                    Base64.getDecoder().decode(arquivo.path("contentBase64").asText()));
         }
-        var file = workspace.path("files").get(1);
-        assertEquals("lote/cotação.json", file.path("name").asText());
-        assertEquals("ACHDI-CotacaoRequest", file.path("contract").asText());
-        String sanitized = new String(archiveFiles.get("lote/cotação.json"), StandardCharsets.UTF_8);
-        assertTrue(sanitized.startsWith("\uFEFF"));
-        assertFalse(sanitized.contains("Nome Social Fictício"));
-        assertTrue(workspace.path("cases").size() > 0);
+
+        var arquivo = massa.path("files").get(1);
+        assertEquals("lote/cotação.json", arquivo.path("name").asText());
+        assertEquals("ACHDI-CotacaoRequest", arquivo.path("contract").asText());
+        String sanitizado = new String(arquivosDoPacote.get("lote/cotação.json"), StandardCharsets.UTF_8);
+        assertTrue(sanitizado.startsWith("\uFEFF"));
+        assertFalse(sanitizado.contains("Nome Social Fictício"));
+        assertTrue(massa.path("cases").size() > 0);
     }
 
     @Test
     void zipReviewRejectsBlockedZipAndExclusions() throws Exception {
-        String archive = reviewZipFixture("lote/arquivo.csv", "campo;valor\nficticio;0");
-        var request = Catalog.JSON.createObjectNode().put("contentBase64", archive).put("preservePaths", true);
-        for (boolean exclude : new boolean[] { false, true }) {
-            if (exclude) {
-                request.putArray("entries").addObject().put("index", 2).put("exclude", true);
+        String arquivoCompactado = montarZipParaRevisao("lote/arquivo.csv", "campo;valor\nficticio;0");
+        var requisicao = Catalog.JSON.createObjectNode().put("contentBase64", arquivoCompactado)
+                .put("preservePaths", true);
+        for (boolean excluir : new boolean[] { false, true }) {
+            if (excluir) {
+                requisicao.putArray("entries").addObject().put("index", 2).put("exclude", true);
             }
-            var response = mvc.perform(post("/api/generation/workspace/zip-review")
-                    .contentType(MediaType.APPLICATION_JSON).content(request.toString())).andReturn().getResponse();
-            assertEquals(400, response.getStatus());
-            var body = Catalog.JSON.readTree(response.getContentAsByteArray());
-            assertTrue(body.hasNonNull("error"));
-            assertFalse(body.has("result"));
-            assertFalse(body.has("workspace"));
+
+            var resposta = mvc.perform(post("/api/generation/workspace/zip-review")
+                    .contentType(MediaType.APPLICATION_JSON).content(requisicao.toString())).andReturn().getResponse();
+            assertEquals(400, resposta.getStatus());
+            var corpo = Catalog.JSON.readTree(resposta.getContentAsByteArray());
+            assertTrue(corpo.hasNonNull("error"));
+            assertFalse(corpo.has("result"));
+            assertFalse(corpo.has("workspace"));
         }
     }
 
-    private static String reviewZipFixture(String name, String text) throws IOException {
+    private static String montarZipParaRevisao(String nome, String texto) throws IOException {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes, StandardCharsets.UTF_8)) {
             zip.putNextEntry(new ZipEntry("lote/vazio.txt"));
             zip.closeEntry();
-            zip.putNextEntry(new ZipEntry(name));
-            zip.write(text.getBytes(StandardCharsets.UTF_8));
+            zip.putNextEntry(new ZipEntry(nome));
+            zip.write(texto.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
+
         return Base64.getEncoder().encodeToString(bytes.toByteArray());
     }
 
     @Test
     void ioExceptionReturnsInternalServerError() throws Exception {
-        BundleController controller = mock(BundleController.class);
-        doThrow(new IOException("test failure")).when(controller).bundle("test");
-        MockMvc failingMvc = standaloneSetup(controller)
+        BundleController controlador = mock(BundleController.class);
+        doThrow(new IOException("test failure")).when(controlador).bundle("test");
+        MockMvc mvcComFalha = standaloneSetup(controlador)
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
-        var response = failingMvc.perform(get("/api/bundles/test")).andReturn().getResponse();
-        assertEquals(500, response.getStatus());
-        var body = Catalog.JSON.readTree(response.getContentAsString());
-        assertEquals("Falha ao acessar artefatos locais", body.path("error").asText());
+        var resposta = mvcComFalha.perform(get("/api/bundles/test")).andReturn().getResponse();
+        assertEquals(500, resposta.getStatus());
+        var corpo = Catalog.JSON.readTree(resposta.getContentAsString());
+        assertEquals("Falha ao acessar artefatos locais", corpo.path("error").asText());
     }
 }

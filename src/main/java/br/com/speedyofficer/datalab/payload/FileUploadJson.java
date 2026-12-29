@@ -24,7 +24,7 @@ public final class FileUploadJson {
     public static <T> T read(String body, Class<T> type) {
         try {
             return JSON.readValue(body, type);
-        } catch (IOException e) {
+        } catch (IOException excecao) {
             throw new IllegalArgumentException("Requisicao JSON invalida");
         }
     }

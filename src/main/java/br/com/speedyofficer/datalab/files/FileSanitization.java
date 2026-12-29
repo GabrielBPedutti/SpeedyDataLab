@@ -20,10 +20,10 @@ public final class FileSanitization {
             int size, String diagnostic) {
     }
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public FileSanitization(Catalog catalog) {
-        this.catalog = catalog;
+    public FileSanitization(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
     public Inspection inspect(Request request) {
@@ -33,58 +33,64 @@ public final class FileSanitization {
         byte[] bytes;
         try {
             bytes = Base64.getDecoder().decode(request.contentBase64());
-        } catch (Exception e) {
+        } catch (Exception excecao) {
             throw new IllegalArgumentException("Arquivo invalido");
         }
+
         try {
-            var out = new ByteArrayOutputStream();
-            try (var zip = new ZipOutputStream(out)) {
+            var bytesDeSaida = new ByteArrayOutputStream();
+            try (var zip = new ZipOutputStream(bytesDeSaida)) {
                 zip.putNextEntry(new ZipEntry("arquivo"));
                 zip.write(bytes);
                 zip.closeEntry();
             }
-            var entry = new ZipSanitizer(catalog)
-                    .inspect(new ZipSanitizer.InspectRequest(Base64.getEncoder().encodeToString(out.toByteArray())))
+
+            var entrada = new ZipSanitizer(catalogoDeContratos)
+                    .inspect(new ZipSanitizer.InspectRequest(Base64.getEncoder().encodeToString(bytesDeSaida.toByteArray())))
                     .entries()
                     .get(0);
-            return new Inspection(entry.format(), entry.encoding(), entry.contract(), entry.layout(),
-                    entry.candidates(), entry.size(), entry.diagnostic());
-        } catch (IOException e) {
+            return new Inspection(entrada.format(), entrada.encoding(), entrada.contract(), entrada.layout(),
+                    entrada.candidates(), entrada.size(), entrada.diagnostic());
+        } catch (IOException excecao) {
             throw new IllegalArgumentException("Falha lendo arquivo");
         }
     }
 
     public MassaImporter.Result sanitize(Request request) {
-        var detected = inspect(request);
-        var input = new MassaImporter.Request(
+        var detectado = inspect(request);
+        var entrada = new MassaImporter.Request(
                 List.of(new MassaImporter.FileInput(request.name(), request.contentBase64())), null);
-        if (detected.diagnostic() != null && (detected.format().equals("UNSUPPORTED")
-                || detected.candidates().isEmpty() && detected.format().equals("JSON"))) {
-            throw new IllegalArgumentException(detected.diagnostic());
+        if (detectado.diagnostic() != null && (detectado.format().equals("UNSUPPORTED")
+                || detectado.candidates().isEmpty() && detectado.format().equals("JSON"))) {
+            throw new IllegalArgumentException(detectado.diagnostic());
         }
-        String contract = request.contract();
-        if (contract == null && request.project() != null && "JSON".equals(detected.format())) {
-            contract = detected.contract();
+
+        String contrato = request.contract();
+        if (contrato == null && request.project() != null && "JSON".equals(detectado.format())) {
+            contrato = detectado.contract();
         }
-        if (contract == null && request.layout() == null) {
-            return originalName(request, new MassaImporter(catalog).load(input));
+        if (contrato == null && request.layout() == null) {
+            return restaurarNomeOriginal(request, new MassaImporter(catalogoDeContratos).load(entrada));
         }
-        if (detected.encoding() == null) {
+        if (detectado.encoding() == null) {
             throw new IllegalArgumentException("Encoding desconhecido; arquivo nao sanitizado");
         }
-        var choice = new ZipSanitizer.Choice(1, detected.format(), detected.encoding(), contract, request.layout(),
+
+        var escolha = new ZipSanitizer.Choice(1, detectado.format(), detectado.encoding(), contrato, request.layout(),
                 false, request.project());
-        return originalName(request, new MassaImporter(catalog).load(input, Map.of(1, choice)));
+        return restaurarNomeOriginal(request, new MassaImporter(catalogoDeContratos).carregar(entrada,
+                Map.of(1, escolha)));
     }
 
-    private MassaImporter.Result originalName(Request request, MassaImporter.Result result) {
-        var file = result.files().get(0);
-        String name = request.name() == null ? file.name() : request.name().replace('\\', '/');
-        name = name.substring(name.lastIndexOf('/') + 1);
-        if (name.isBlank()) {
-            name = file.name();
+    private MassaImporter.Result restaurarNomeOriginal(Request requisicao, MassaImporter.Result resultado) {
+        var arquivo = resultado.files().get(0);
+        String nome = requisicao.name() == null ? arquivo.name() : requisicao.name().replace('\\', '/');
+        nome = nome.substring(nome.lastIndexOf('/') + 1);
+        if (nome.isBlank()) {
+            nome = arquivo.name();
         }
-        return new MassaImporter.Result(List.of(new MassaImporter.FileOutput(name, file.format(), file.encoding(),
-                file.contract(), file.layout(), file.contentBase64())), result.report(), result.warnings());
+
+        return new MassaImporter.Result(List.of(new MassaImporter.FileOutput(nome, arquivo.format(), arquivo.encoding(),
+                arquivo.contract(), arquivo.layout(), arquivo.contentBase64())), resultado.report(), resultado.warnings());
     }
 }

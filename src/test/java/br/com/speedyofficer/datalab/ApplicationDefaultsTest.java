@@ -8,18 +8,18 @@ class ApplicationDefaultsTest {
 
     @Test
     void publicDefaultsUseSpeedyDataLabAndPort8096() {
-        var options = Arrays.asList(Application.withPublicDefaults(new String[0]));
+        var opcoes = Arrays.asList(Application.aplicarPadroesDeInicializacao(new String[0]));
         if (System.getProperty("server.port") == null && System.getenv("SERVER_PORT") == null) {
-            assertTrue(options.contains("--server.port=8096"));
+            assertTrue(opcoes.contains("--server.port=8096"));
         }
         if (System.getProperty("spring.application.name") == null && System.getenv("SPRING_APPLICATION_NAME") == null) {
-            assertTrue(options.contains("--spring.application.name=SpeedyDataLab"));
+            assertTrue(opcoes.contains("--spring.application.name=SpeedyDataLab"));
         }
     }
 
     @Test
     void explicitOptionsArePreserved() {
-        String[] options = { "--server.port=9000", "--spring.application.name=custom" };
-        assertArrayEquals(options, Application.withPublicDefaults(options));
+        String[] opcoes = { "--server.port=9000", "--spring.application.name=custom" };
+        assertArrayEquals(opcoes, Application.aplicarPadroesDeInicializacao(opcoes));
     }
 }

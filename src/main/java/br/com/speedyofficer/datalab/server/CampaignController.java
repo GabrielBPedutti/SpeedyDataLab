@@ -14,12 +14,12 @@ import static br.com.speedyofficer.datalab.model.Model.*;
 @RequestMapping("/api")
 public class CampaignController {
 
-    private final CampaignEngine campaigns;
-    private final ExecutionHistory history;
+    private final CampaignEngine motorDeCampanhas;
+    private final ExecutionHistory historicoDeExecucoes;
 
-    public CampaignController(CampaignEngine campaigns, ExecutionHistory history) {
-        this.campaigns = campaigns;
-        this.history = history;
+    public CampaignController(CampaignEngine campanhas, ExecutionHistory historico) {
+        this.motorDeCampanhas = campanhas;
+        this.historicoDeExecucoes = historico;
     }
 
     @PostMapping("/campaigns")
@@ -28,19 +28,19 @@ public class CampaignController {
     }
 
     public Object campaign(CampaignSpec spec) {
-        String id = campaigns.start(spec);
-        history.save(id, "CAMPAIGN", "QUEUED", spec);
-        return Map.of("id", id);
+        String identificador = motorDeCampanhas.start(spec);
+        historicoDeExecucoes.save(identificador, "CAMPAIGN", "QUEUED", spec);
+        return Map.of("id", identificador);
     }
 
     @GetMapping("/campaigns/{id}")
     public Object progress(@PathVariable String id) {
-        return campaigns.progress(id);
+        return motorDeCampanhas.progress(id);
     }
 
     @PostMapping("/campaigns/{id}/cancel")
     public Object cancel(@PathVariable String id) {
-        campaigns.cancel(id);
+        motorDeCampanhas.cancel(id);
         return Map.of("requested", true);
     }
 }

@@ -17,74 +17,75 @@ class MassaImporterTest {
     final Catalog catalog = new Catalog();
     final MassaImporter importer = new MassaImporter(catalog);
 
-    String base64(String text) {
-        return Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));
+    String base64(String texto) {
+        return Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8));
     }
 
-    MassaImporter.Request file(String name, String text) {
-        return new MassaImporter.Request(List.of(new MassaImporter.FileInput(name, base64(text))), null);
+    MassaImporter.Request file(String nome, String texto) {
+        return new MassaImporter.Request(List.of(new MassaImporter.FileInput(nome, base64(texto))), null);
     }
 
-    String decoded(MassaImporter.FileOutput file) {
-        return new String(Base64.getDecoder().decode(file.contentBase64()), Charset.forName(file.encoding()));
+    String decoded(MassaImporter.FileOutput arquivo) {
+        return new String(Base64.getDecoder().decode(arquivo.contentBase64()), Charset.forName(arquivo.encoding()));
     }
 
-    Model.Artifact generated(String product, String channel) {
-        var spec = new Model.ScenarioSpec(product, channel, product.equals("SA") ? "RCF" : "PADRAO", List.of("EMISSAO"),
+    Model.Artifact generated(String produto, String canal) {
+        var especificacao = new Model.ScenarioSpec(produto, canal, produto.equals("SA") ? "RCF" : "PADRAO",
+                List.of("EMISSAO"),
                 1589, LocalDate.of(2026, 10, 5), false, Map.of("installments", 3), Map.of(), List.of());
-        return new Generator(catalog).generate(spec).artifacts().get(0);
+        return new Generator(catalog).generate(especificacao).artifacts().get(0);
     }
 
     @Test
     void generatedJsonAndSoapAreRecognizedAndSanitizedBeforeReturning() throws Exception {
-        for (var artifact : List.of(generated("ACZurich", "JSON"), generated("SA", "XML"))) {
-            String original = new String(Base64.getDecoder().decode(artifact.contentBase64()),
-                    Charset.forName(artifact.encoding()));
-            var request = new MassaImporter.Request(
-                    List.of(new MassaImporter.FileInput("Pessoa Original/request.txt", artifact.contentBase64())),
+        for (var artefato : List.of(generated("ACZurich", "JSON"), generated("SA", "XML"))) {
+            String original = new String(Base64.getDecoder().decode(artefato.contentBase64()),
+                    Charset.forName(artefato.encoding()));
+            var requisicao = new MassaImporter.Request(
+                    List.of(new MassaImporter.FileInput("Pessoa Original/request.txt", artefato.contentBase64())),
                     null);
-            var result = importer.load(request);
-            assertEquals(1, result.files().size());
-            var loaded = result.files().get(0);
-            assertEquals(artifact.format(), loaded.format());
-            assertEquals(artifact.encoding(), loaded.encoding());
-            assertNotEquals(original, decoded(loaded));
-            assertFalse(result.report().isEmpty());
-            assertFalse(loaded.name().contains("Pessoa Original"));
-            String response = Catalog.JSON.writeValueAsString(result);
-            assertFalse(response.contains(artifact.contentBase64()));
-            assertFalse(response.contains("Pessoa Original"));
-            if (loaded.format().equals("JSON")) {
-                assertNotNull(Catalog.JSON.readTree(decoded(loaded)));
+            var resultado = importer.load(requisicao);
+            assertEquals(1, resultado.files().size());
+            var carregado = resultado.files().get(0);
+            assertEquals(artefato.format(), carregado.format());
+            assertEquals(artefato.encoding(), carregado.encoding());
+            assertNotEquals(original, decoded(carregado));
+            assertFalse(resultado.report().isEmpty());
+            assertFalse(carregado.name().contains("Pessoa Original"));
+            String resposta = Catalog.JSON.writeValueAsString(resultado);
+            assertFalse(resposta.contains(artefato.contentBase64()));
+            assertFalse(resposta.contains("Pessoa Original"));
+            if (carregado.format().equals("JSON")) {
+                assertNotNull(Catalog.JSON.readTree(decoded(carregado)));
             }
         }
     }
 
     @Test
     void unknownContentAndUnknownXmlPolicyAreRejectedWithoutEchoingOriginal() {
-        for (String text : List.of("Pessoa Original senha=segredo", "{\"secret\":\"Pessoa Original\"}",
+        for (String texto : List.of("Pessoa Original senha=segredo", "{\"secret\":\"Pessoa Original\"}",
                 "<secret>Pessoa Original</secret>")) {
-            var error = assertThrows(IllegalArgumentException.class,
-                    () -> importer.load(file("Pessoa Original.txt", text)));
-            assertFalse(error.getMessage().contains("Pessoa Original"));
-            assertFalse(error.getMessage().contains("segredo"));
+            var erro = assertThrows(IllegalArgumentException.class,
+                    () -> importer.load(file("Pessoa Original.txt", texto)));
+            assertFalse(erro.getMessage().contains("Pessoa Original"));
+            assertFalse(erro.getMessage().contains("segredo"));
         }
     }
 
     @Test
     void ambiguousJsonRequiresExplicitContractInsteadOfGuessing() {
-        var error = assertThrows(IllegalArgumentException.class,
+        var erro = assertThrows(IllegalArgumentException.class,
                 () -> importer.load(file("request.json", "{\"NumeroCalculo\":\"1\"}")));
-        assertTrue(error.getMessage().contains("3 contratos"));
-        assertTrue(error.getMessage().contains("Selecione"));
+        assertTrue(erro.getMessage().contains("3 contratos"));
+        assertTrue(erro.getMessage().contains("Selecione"));
     }
 
     @Test
     void unknownEncodingIsRejectedInsteadOfNormalizingBytes() {
         byte[] ansi = "{\"NomeSegurado\":\"João Original\"}".getBytes(Charset.forName("windows-1252"));
-        var request = new MassaImporter.Request(
+        var requisicao = new MassaImporter.Request(
                 List.of(new MassaImporter.FileInput("request.json", Base64.getEncoder().encodeToString(ansi))), null);
-        assertThrows(IllegalArgumentException.class, () -> importer.load(request));
+        assertThrows(IllegalArgumentException.class, () -> importer.load(requisicao));
     }
 
     @Test
@@ -98,9 +99,10 @@ class MassaImporterTest {
             zip.write("Pessoa Original segredo".getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
-        var request = new MassaImporter.Request(null, Base64.getEncoder().encodeToString(bytes.toByteArray()));
-        var error = assertThrows(IllegalArgumentException.class, () -> importer.load(request));
-        assertFalse(error.getMessage().contains("Pessoa Original"));
+
+        var requisicao = new MassaImporter.Request(null, Base64.getEncoder().encodeToString(bytes.toByteArray()));
+        var erro = assertThrows(IllegalArgumentException.class, () -> importer.load(requisicao));
+        assertFalse(erro.getMessage().contains("Pessoa Original"));
     }
 
     @Test

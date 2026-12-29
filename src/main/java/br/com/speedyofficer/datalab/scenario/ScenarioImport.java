@@ -29,7 +29,7 @@ import java.util.zip.ZipOutputStream;
 import static br.com.speedyofficer.datalab.model.Model.Check;
 import static br.com.speedyofficer.datalab.model.Model.ScenarioBundle;
 import static br.com.speedyofficer.datalab.model.Model.ScenarioSpec;
-import static br.com.speedyofficer.datalab.scenario.ScenarioErrors.error;
+import static br.com.speedyofficer.datalab.scenario.ScenarioErrors.erroDeValidacao;
 
 /** Only sanitized payloads supply form values. Manifest spec/resolved are never hydrated. */
 public final class ScenarioImport {
@@ -63,299 +63,337 @@ public final class ScenarioImport {
         }
     }
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public ScenarioImport(Catalog catalog) {
-        this.catalog = catalog;
+    public ScenarioImport(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
     public Result load(Request request) {
         if (request == null || (request.files() != null) == (request.zipBase64() != null)) {
-            throw error("Selecione arquivos ou um ZIP");
+            throw erroDeValidacao("Selecione arquivos ou um ZIP");
         }
-        var sources = new ArrayList<Source>();
-        var sourceIndexes = new IdentityHashMap<Source, Integer>();
-        boolean ordered = true;
-        var excluded = new ArrayList<Integer>();
-        String hint = request.product(), manifestProduct = null;
-        long seed = request.seed() == null ? 1589 : request.seed();
-        LocalDate date = null;
+
+        var origens = new ArrayList<Source>();
+        var indicesOrigem = new IdentityHashMap<Source, Integer>();
+        boolean ordenado = true;
+        var excluido = new ArrayList<Integer>();
+        String indicio = request.product(), produtoManifesto = null;
+        long semente = request.seed() == null ? 1589 : request.seed();
+        LocalDate data = null;
         if (request.zipBase64() != null) {
             // The shared reader validates paths and decodes legacy/Unicode ZIP names.
-            var entries = ZipSanitizer.readEntries(request.zipBase64());
-            if (entries.containsKey("manifest.json")) {
-                JsonNode manifest = tree(entries.get("manifest.json"));
-                if (!manifest.path("steps").isArray() || !manifest.path("artifacts").isArray()
-                        || !manifest.path("spec").isObject()) {
-                    throw error("Manifesto de cenario invalido");
+            var entradas = ZipSanitizer.readEntries(request.zipBase64());
+            if (entradas.containsKey("manifest.json")) {
+                JsonNode manifesto = lerArvore(entradas.get("manifest.json"));
+                if (!manifesto.path("steps").isArray() || !manifesto.path("artifacts").isArray()
+                        || !manifesto.path("spec").isObject()) {
+                    throw erroDeValidacao("Manifesto de cenario invalido");
                 }
-                hint = manifest.path("spec").path("product").asText();
-                manifestProduct = hint;
-                catalog.product(hint);
-                if (manifest.path("spec").path("seed").isIntegralNumber()) {
-                    seed = manifest.path("spec").path("seed").longValue();
+                indicio = manifesto.path("spec").path("product").asText();
+                produtoManifesto = indicio;
+                catalogoDeContratos.product(indicio);
+                if (manifesto.path("spec").path("seed").isIntegralNumber()) {
+                    semente = manifesto.path("spec").path("seed").longValue();
                 }
+
                 try {
-                    date = Catalog.JSON.convertValue(manifest.path("spec").path("referenceDate"), LocalDate.class);
-                } catch (Exception e) {
-                    throw error("Data do manifesto invalida");
+                    data = Catalog.JSON.convertValue(manifesto.path("spec").path("referenceDate"), LocalDate.class);
+                } catch (Exception excecao) {
+                    throw erroDeValidacao("Data do manifesto invalida");
                 }
-                var artifacts = new HashMap<String, JsonNode>();
-                for (JsonNode a : manifest.path("artifacts")) {
-                    if (artifacts.put(a.path("name").asText(), a) != null) {
-                        throw error("Artefato duplicado no manifesto");
+
+                var artefatos = new HashMap<String, JsonNode>();
+                for (JsonNode noJson : manifesto.path("artifacts")) {
+                    if (artefatos.put(noJson.path("name").asText(), noJson) != null) {
+                        throw erroDeValidacao("Artefato duplicado no manifesto");
                     }
                 }
-                var seenSteps = new HashSet<String>();
-                var used = new HashSet<String>();
-                for (JsonNode step : manifest.path("steps")) {
-                    String id = step.path("id").asText();
-                    if (!seenSteps.add(id)) {
-                        throw error("Passo duplicado no manifesto");
+
+                var passosEncontrados = new HashSet<String>();
+                var usado = new HashSet<String>();
+
+                for (JsonNode passo : manifesto.path("steps")) {
+                    String identificador = passo.path("id").asText();
+                    if (!passosEncontrados.add(identificador)) {
+                        throw erroDeValidacao("Passo duplicado no manifesto");
                     }
-                    for (JsonNode dep : step.path("dependsOn")) {
-                        if (dep.asText().equals(id) || !seenSteps.contains(dep.asText())) {
-                            throw error("Ordem dos passos contradiz as dependencias");
+
+                    for (JsonNode dependencia : passo.path("dependsOn")) {
+                        if (dependencia.asText().equals(identificador) || !passosEncontrados
+                                .contains(dependencia.asText())) {
+                            throw erroDeValidacao("Ordem dos passos contradiz as dependencias");
                         }
                     }
-                    for (JsonNode name : step.path("artifacts")) {
-                        String path = name.asText();
-                        JsonNode meta = artifacts.get(path);
-                        byte[] bytes = entries.get("payloads/" + path), base = entries.get("base/" + path);
-                        if (meta == null || bytes == null || base == null || !used.add(path)
+
+                    for (JsonNode nome : passo.path("artifacts")) {
+                        String caminho = nome.asText();
+                        JsonNode meta = artefatos.get(caminho);
+                        byte[] bytes = entradas.get("payloads/" + caminho), base = entradas.get("base/" + caminho);
+                        if (meta == null || bytes == null || base == null || !usado.add(caminho)
                                 || !Synthetic.hash(bytes).equals(meta.path("sha256").asText())
                                 || !Synthetic.hash(base).equals(meta.path("baseSha256").asText())) {
-                            throw error("Artefatos ausentes, duplicados ou divergentes do manifesto");
+                            throw erroDeValidacao("Artefatos ausentes, duplicados ou divergentes do manifesto");
                         }
-                        if (!step.path("movement").asText().equals(meta.path("movement").asText())) {
-                            throw error("Movimento divergente no manifesto");
+                        if (!passo.path("movement").asText().equals(meta.path("movement").asText())) {
+                            throw erroDeValidacao("Movimento divergente no manifesto");
                         }
-                        sources.add(new Source(path, Base64.getEncoder().encodeToString(bytes), id,
+                        origens.add(new Source(caminho, Base64.getEncoder().encodeToString(bytes), identificador,
                                 meta.path("movement").asText(), meta.path("direction").asText()));
                     }
                 }
-                if (used.size() != artifacts.size() || entries.keySet()
+                if (usado.size() != artefatos.size() || entradas.keySet()
                         .stream()
-                        .anyMatch(p -> !p.equals("manifest.json") && !p.equals("validation.json")
-                                && !used.stream().anyMatch(n -> p.equals("base/" + n) || p.equals("payloads/" + n)))) {
-                    throw error("ZIP contem entradas fora do cenario");
+                        .anyMatch(caminhoEntrada -> !caminhoEntrada.equals("manifest.json")
+                            && !caminhoEntrada.equals("validation.json")
+                                && !usado.stream().anyMatch(caminhoArtefato -> caminhoEntrada.equals("base/"
+                                    + caminhoArtefato) || caminhoEntrada.equals("payloads/" + caminhoArtefato)))) {
+                    throw erroDeValidacao("ZIP contem entradas fora do cenario");
                 }
-                if (entries.containsKey("validation.json")) {
-                    JsonNode validation = tree(entries.get("validation.json"));
-                    if (!validation.has("valid") || !validation.path("checks").isArray()) {
-                        throw error("Relatorio de validacao invalido");
+                if (entradas.containsKey("validation.json")) {
+                    JsonNode validacao = lerArvore(entradas.get("validation.json"));
+                    if (!validacao.has("valid") || !validacao.path("checks").isArray()) {
+                        throw erroDeValidacao("Relatorio de validacao invalido");
                     }
                 }
             } else {
-                Set<Integer> selected = request.selectedEntries() == null ? null
+                Set<Integer> selecionado = request.selectedEntries() == null ? null
                         : new HashSet<>(request.selectedEntries());
-                if (selected != null && (!request.excludeOthers() || selected.isEmpty()
-                        || selected.size() != request.selectedEntries().size()
-                        || selected.stream().anyMatch(i -> i == null || i < 1 || i > entries.size()))) {
-                    throw error("Confirme a selecao e a exclusao dos arquivos de apoio");
+                if (selecionado != null && (!request.excludeOthers() || selecionado.isEmpty()
+                        || selecionado.size() != request.selectedEntries().size()
+                        || selecionado.stream().anyMatch(indice -> indice == null || indice < 1
+                            || indice > entradas.size()))) {
+                    throw erroDeValidacao("Confirme a selecao e a exclusao dos arquivos de apoio");
                 }
-                int index = 0;
-                for (var entry : entries.entrySet()) {
-                    index++;
-                    if (selected != null && !selected.contains(index)) {
-                        excluded.add(index);
+
+                int indiceEntrada = 0;
+                for (var entrada : entradas.entrySet()) {
+                    indiceEntrada++;
+                    if (selecionado != null && !selecionado.contains(indiceEntrada)) {
+                        excluido.add(indiceEntrada);
                         continue;
                     }
-                    var source = new Source(entry.getKey(), Base64.getEncoder().encodeToString(entry.getValue()), null,
+
+                    var origemDaEntrada = new Source(entrada.getKey(),
+                            Base64.getEncoder().encodeToString(entrada.getValue()), null,
                             null, null);
-                    sources.add(source);
-                    sourceIndexes.put(source, index);
+                    origens.add(origemDaEntrada);
+                    indicesOrigem.put(origemDaEntrada, indiceEntrada);
                 }
             }
         } else {
-            for (var file : request.files()) {
-                var source = new Source(file.name(), file.contentBase64(), null, null, null);
-                sources.add(source);
-                sourceIndexes.put(source, sources.size());
+            for (var arquivo : request.files()) {
+                var origemDaEntrada = new Source(arquivo.name(), arquivo.contentBase64(), null, null, null);
+                origens.add(origemDaEntrada);
+                indicesOrigem.put(origemDaEntrada, origens.size());
             }
         }
-        if (sources.isEmpty()) {
-            throw error("Selecione arquivos de movimentos");
+        if (origens.isEmpty()) {
+            throw erroDeValidacao("Selecione arquivos de movimentos");
         }
-        for (Source source : sources) {
-            if (source.base64() == null) {
-                throw error("Arquivo nao informado");
+
+        for (Source origemDaEntrada : origens) {
+            if (origemDaEntrada.base64() == null) {
+                throw erroDeValidacao("Arquivo nao informado");
             }
+
             try {
-                Base64.getDecoder().decode(source.base64());
-            } catch (IllegalArgumentException e) {
-                throw error("Conteudo base64 invalido");
+                Base64.getDecoder().decode(origemDaEntrada.base64());
+            } catch (IllegalArgumentException excecao) {
+                throw erroDeValidacao("Conteudo base64 invalido");
             }
         }
-        if (sources.stream().allMatch(s -> s.step() == null) && sources.size() > 1) {
-            for (Source s : sources) {
-                if (ordinal(s.name()) == null) {
+        if (origens.stream().allMatch(origem -> origem.step() == null) && origens.size() > 1) {
+            for (Source origem : origens) {
+                if (ordinal(origem.name()) == null) {
                     if (!request.allowFilesOnly()) {
-                        throw error(
+                        throw erroDeValidacao(
                                 "Nao foi possivel identificar a ordem: use arquivos em pastas Passo 01, Passo 02 ou o ZIP do cenario");
                     }
-                    ordered = false;
+                    ordenado = false;
                 }
             }
-            if (ordered) {
-                sources.sort(Comparator.<Source>comparingInt(s -> ordinal(s.name()))
-                        .thenComparingInt(s -> s.name().toLowerCase(Locale.ROOT).contains("hdi2std_") ? 1 : 0));
+            if (ordenado) {
+                origens.sort(Comparator.<Source>comparingInt(origem -> ordinal(origem.name()))
+                        .thenComparingInt(origem -> origem.name().toLowerCase(Locale.ROOT).contains("hdi2std_") ? 1 : 0));
             }
         }
-        var input = sources.stream().map(s -> new MassaImporter.FileInput(s.name(), s.base64())).toList();
+
+        var arquivosParaImportar = origens.stream().map(origem -> new MassaImporter.FileInput(origem.name(),
+                origem.base64())).toList();
         // Select a positional contract only inside the inspect candidates, with explicit product context.
-        var choices = new HashMap<Integer, ZipSanitizer.Choice>();
-        if (hint != null) {
-            catalog.product(hint);
-            String archive = archive(input);
-            var inventory = new ZipSanitizer(catalog).inspect(new ZipSanitizer.InspectRequest(archive));
-            for (var entry : inventory.entries()) {
-                if (entry.format().equals("BATCH")
-                        && (entry.layout() == null || !entry.layout().startsWith(hint + "-"))) {
-                    Source s = sources.get(entry.index() - 1);
-                    String movement = s.movement() == null ? ScenarioNames.filenameMovement(s.name()) : s.movement();
-                    String direction = s.direction() == null
-                            ? (s.name().toLowerCase(Locale.ROOT).contains("envio_") ? "IDA" : "VOLTA")
-                            : s.direction();
-                    var matches = new ArrayList<String>();
-                    for (String m : movement == null ? List.of("EMISSAO", "PARCELA", "COMISSAO", "RECUSA")
-                            : List.of(movement)) {
-                        String layout = catalog.layoutFor(hint, m, direction);
-                        if (entry.candidates().contains(layout) && !matches.contains(layout)) {
-                            matches.add(layout);
+        var escolhas = new HashMap<Integer, ZipSanitizer.Choice>();
+        if (indicio != null) {
+            catalogoDeContratos.product(indicio);
+            String arquivoCompactado = compactarArquivos(arquivosParaImportar);
+            var inventario = new ZipSanitizer(catalogoDeContratos).inspect(new ZipSanitizer.InspectRequest(arquivoCompactado));
+
+            for (var entrada : inventario.entries()) {
+                if (entrada.format().equals("BATCH")
+                        && (entrada.layout() == null || !entrada.layout().startsWith(indicio + "-"))) {
+                    Source origem = origens.get(entrada.index() - 1);
+                    String movimentoDaOrigem = origem.movement() == null
+                            ? ScenarioNames.identificarMovimentoPeloNome(origem.name()) : origem.movement();
+                    String direcao = origem.direction() == null
+                            ? (origem.name().toLowerCase(Locale.ROOT).contains("envio_") ? "IDA" : "VOLTA")
+                            : origem.direction();
+                    var correspondencias = new ArrayList<String>();
+
+                    for (String movimento : movimentoDaOrigem == null ? List.of("EMISSAO", "PARCELA", "COMISSAO", "RECUSA")
+                            : List.of(movimentoDaOrigem)) {
+                        String layout = catalogoDeContratos.layoutFor(indicio, movimento, direcao);
+                        if (entrada.candidates().contains(layout) && !correspondencias.contains(layout)) {
+                            correspondencias.add(layout);
                         }
                     }
-                    if (matches.size() == 1 && entry.encoding() != null) {
-                        choices.put(entry.index(), new ZipSanitizer.Choice(entry.index(), "BATCH", entry.encoding(),
-                                null, matches.get(0), false));
+                    if (correspondencias.size() == 1 && entrada.encoding() != null) {
+                        escolhas.put(entrada.index(), new ZipSanitizer.Choice(entrada.index(), "BATCH", entrada.encoding(),
+                                null, correspondencias.get(0), false));
                     }
                 }
             }
         }
         if (request.entries() != null) {
-            var inventory = new ZipSanitizer(catalog).inspect(new ZipSanitizer.InspectRequest(archive(input)));
-            var selected = new HashMap<Integer, ZipSanitizer.Choice>();
-            for (var choice : request.entries()) {
-                if (choice.index() < 1 || selected.put(choice.index(), choice) != null) {
-                    throw error("Selecao de contrato invalida");
+            var inventario = new ZipSanitizer(catalogoDeContratos).inspect(new ZipSanitizer.InspectRequest(compactarArquivos(arquivosParaImportar)));
+            var selecionado = new HashMap<Integer, ZipSanitizer.Choice>();
+
+            for (var escolha : request.entries()) {
+                if (escolha.index() < 1 || selecionado.put(escolha.index(), escolha) != null) {
+                    throw erroDeValidacao("Selecao de contrato invalida");
                 }
             }
-            for (int i = 0; i < sources.size(); i++) {
-                var choice = selected.remove(sourceIndexes.get(sources.get(i)));
-                if (choice == null) {
+
+            for (int indice = 0; indice < origens.size(); indice++) {
+                var escolha = selecionado.remove(indicesOrigem.get(origens.get(indice)));
+                if (escolha == null) {
                     continue;
                 }
-                var entry = inventory.entries().get(i);
-                String candidate = entry.format().equals("BATCH") ? choice.layout() : choice.contract();
-                if (candidate == null || !entry.candidates().contains(candidate)) {
-                    throw error("Selecao de contrato contradiz o arquivo");
+
+                var entrada = inventario.entries().get(indice);
+                String candidato = entrada.format().equals("BATCH") ? escolha.layout() : escolha.contract();
+                if (candidato == null || !entrada.candidates().contains(candidato)) {
+                    throw erroDeValidacao("Selecao de contrato contradiz o arquivo");
                 }
-                choices.put(i + 1, new ZipSanitizer.Choice(i + 1, entry.format(), entry.encoding(), choice.contract(),
-                        choice.layout(), false, choice.project()));
+                escolhas.put(indice + 1, new ZipSanitizer.Choice(indice + 1, entrada.format(), entrada.encoding(),
+                        escolha.contract(),
+                        escolha.layout(), false, escolha.project()));
             }
-            if (!selected.isEmpty()) {
-                throw error("Selecao de contrato fora dos arquivos incluidos");
+            if (!selecionado.isEmpty()) {
+                throw erroDeValidacao("Selecao de contrato fora dos arquivos incluidos");
             }
         }
-        String ruleProject = manifestProduct != null ? manifestProduct : hint;
-        var sanitized = new MassaImporter(catalog).load(new MassaImporter.Request(input, null), choices,
-                ruleProject != null && ruleProject.startsWith("AC") ? ruleProject : null);
-        var loadedFiles = new ArrayList<MassaImporter.FileOutput>();
+
+        String projetoRegra = produtoManifesto != null ? produtoManifesto : indicio;
+        var sanitizado = new MassaImporter(catalogoDeContratos).load(new MassaImporter.Request(arquivosParaImportar,
+                null), escolhas,
+                projetoRegra != null && projetoRegra.startsWith("AC") ? projetoRegra : null);
+        var arquivosCarregados = new ArrayList<MassaImporter.FileOutput>();
         if (request.allowFilesOnly()) {
-            for (int i = 0; i < sources.size(); i++) {
-                var file = sanitized.files().get(i);
-                String name = sources.get(i).name();
-                if (name == null || name.isBlank()) {
-                    name = file.name();
+            for (int indice = 0; indice < origens.size(); indice++) {
+                var arquivo = sanitizado.files().get(indice);
+                String nome = origens.get(indice).name();
+                if (nome == null || nome.isBlank()) {
+                    nome = arquivo.name();
                 }
-                loadedFiles.add(new MassaImporter.FileOutput(name, file.format(), file.encoding(), file.contract(),
-                        file.layout(), file.contentBase64()));
+                arquivosCarregados.add(new MassaImporter.FileOutput(nome, arquivo.format(), arquivo.encoding(),
+                        arquivo.contract(),
+                        arquivo.layout(), arquivo.contentBase64()));
             }
         }
-        if (!ordered) {
-            return filesOnly(sanitized, loadedFiles, excluded,
+        if (!ordenado) {
+            return montarResultadoSomenteComArquivos(sanitizado, arquivosCarregados, excluido,
                     "Ordem dos movimentos nao identificada. Arquivos carregados sem jornada.");
         }
+
         try {
 
-            var parser = new ScenarioPayloadParser(catalog);
-            var decoded = new ArrayList<ScenarioPayloadParser.Item>();
-            for (int i = 0; i < sources.size(); i++) {
-                decoded.addAll(parser.parse(sanitized.files().get(i), sources.get(i).payloadSource(), hint));
+            var analisador = new ScenarioPayloadParser(catalogoDeContratos);
+            var decodificado = new ArrayList<ScenarioPayloadParser.Item>();
+
+            for (int indice = 0; indice < origens.size(); indice++) {
+                decodificado.addAll(analisador.interpretar(sanitizado.files().get(indice),
+                        origens.get(indice).payloadSource(), indicio));
             }
-            if (Math.abs((double) seed) > 9007199254740991d) {
-                throw error("Seed fora dos limites da interface");
+            if (Math.abs((double) semente) > 9007199254740991d) {
+                throw erroDeValidacao("Seed fora dos limites da interface");
             }
-            ScenarioSpec spec = ScenarioAssembler.assemble(decoded, seed, date, request.referenceDate());
-            if (manifestProduct != null && !manifestProduct.equals(spec.product())) {
-                throw error("Produto do manifesto contradiz os arquivos");
+
+            ScenarioSpec especificacao = ScenarioAssembler.montarCenario(decodificado, semente, data,
+                    request.referenceDate());
+            if (produtoManifesto != null && !produtoManifesto.equals(especificacao.product())) {
+                throw erroDeValidacao("Produto do manifesto contradiz os arquivos");
             }
             // Ensure this is an editable supported scenario, not a partly converted file set.
-            ScenarioBundle generated = new Generator(catalog).generate(spec);
-            var validation = new Validator(catalog).validate(generated, true);
-            var warnings = new ArrayList<>(sanitized.warnings());
-            if (!validation.valid()) {
-                warnings.add("A massa sanitizada preserva inconsistencias do arquivo de origem: " + validation.checks()
+            ScenarioBundle gerado = new Generator(catalogoDeContratos).generate(especificacao);
+            var validacao = new Validator(catalogoDeContratos).validate(gerado, true);
+            var avisos = new ArrayList<>(sanitizado.warnings());
+            if (!validacao.valid()) {
+                avisos.add("A massa sanitizada preserva inconsistencias do arquivo de origem: " + validacao.checks()
                         .stream()
-                        .filter(c -> c.severity().equals("ERROR"))
+                        .filter(verificacao -> verificacao.severity().equals("ERROR"))
                         .map(Check::code)
                         .distinct()
                         .limit(8)
                         .toList());
             }
-            if (!excluded.isEmpty()) {
-                warnings.add("RESULTADO PARCIAL: " + excluded.size() + " entradas excluidas pelo operador.");
+            if (!excluido.isEmpty()) {
+                avisos.add("RESULTADO PARCIAL: " + excluido.size() + " entradas excluidas pelo operador.");
             }
-            return new Result(spec, sanitized.report(), List.copyOf(warnings), !excluded.isEmpty(),
-                    List.copyOf(excluded), List.copyOf(loadedFiles));
-        } catch (IllegalArgumentException e) {
-            if (!request.allowFilesOnly() || manifestProduct != null) {
-                throw e;
+
+            return new Result(especificacao, sanitizado.report(), List.copyOf(avisos), !excluido.isEmpty(),
+                    List.copyOf(excluido), List.copyOf(arquivosCarregados));
+        } catch (IllegalArgumentException excecao) {
+            if (!request.allowFilesOnly() || produtoManifesto != null) {
+                throw excecao;
             }
-            return filesOnly(sanitized, loadedFiles, excluded,
-                    "Arquivos sanitizados carregados sem jornada: " + e.getMessage());
+
+            return montarResultadoSomenteComArquivos(sanitizado, arquivosCarregados, excluido,
+                    "Arquivos sanitizados carregados sem jornada: " + excecao.getMessage());
         }
     }
 
-    private Result filesOnly(MassaImporter.Result sanitized, List<MassaImporter.FileOutput> files,
-            List<Integer> excluded, String reason) {
-        var warnings = new ArrayList<>(sanitized.warnings());
-        warnings.add(reason);
-        if (!excluded.isEmpty()) {
-            warnings.add("RESULTADO PARCIAL: " + excluded.size() + " entradas excluidas pelo operador.");
+    private Result montarResultadoSomenteComArquivos(MassaImporter.Result sanitizado,
+            List<MassaImporter.FileOutput> arquivos,
+            List<Integer> excluido, String motivo) {
+        var avisos = new ArrayList<>(sanitizado.warnings());
+        avisos.add(motivo);
+        if (!excluido.isEmpty()) {
+            avisos.add("RESULTADO PARCIAL: " + excluido.size() + " entradas excluidas pelo operador.");
         }
-        return new Result(null, sanitized.report(), List.copyOf(warnings), !excluded.isEmpty(), List.copyOf(excluded),
-                List.copyOf(files));
+
+        return new Result(null, sanitizado.report(), List.copyOf(avisos), !excluido.isEmpty(), List.copyOf(excluido),
+                List.copyOf(arquivos));
     }
 
     public static Integer ordinal(String name) {
-        return ScenarioNames.ordinal(name);
+        return ScenarioNames.obterOrdemNoNome(name);
     }
 
-    private static JsonNode tree(byte[] bytes) {
+    private static JsonNode lerArvore(byte[] bytes) {
         try {
             return FileUploadJson.mapperCopy()
                     .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                     .readTree(bytes);
-        } catch (Exception e) {
-            throw error("Metadados de cenario invalidos");
+        } catch (Exception excecao) {
+            throw erroDeValidacao("Metadados de cenario invalidos");
         }
     }
 
-    private static String archive(List<MassaImporter.FileInput> files) {
+    private static String compactarArquivos(List<MassaImporter.FileInput> arquivos) {
         try {
-            var out = new ByteArrayOutputStream();
-            try (var zip = new ZipOutputStream(out)) {
-                int i = 0;
-                for (var f : files) {
-                    zip.putNextEntry(new ZipEntry((++i) + "/arquivo"));
-                    zip.write(Base64.getDecoder().decode(f.contentBase64()));
+            var bytesDeSaida = new ByteArrayOutputStream();
+            try (var zip = new ZipOutputStream(bytesDeSaida)) {
+                int indice = 0;
+                for (var entradaArquivo : arquivos) {
+                    zip.putNextEntry(new ZipEntry((++indice) + "/arquivo"));
+                    zip.write(Base64.getDecoder().decode(entradaArquivo.contentBase64()));
                     zip.closeEntry();
                 }
             }
-            return Base64.getEncoder().encodeToString(out.toByteArray());
-        } catch (IOException e) {
-            throw error("Falha lendo arquivos");
+
+            return Base64.getEncoder().encodeToString(bytesDeSaida.toByteArray());
+        } catch (IOException excecao) {
+            throw erroDeValidacao("Falha lendo arquivos");
         }
     }
 }

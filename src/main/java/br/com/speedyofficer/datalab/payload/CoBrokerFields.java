@@ -12,6 +12,7 @@ public final class CoBrokerFields {
             "percentualComissaoDemais28", "percentualComissaoSantander28", "indicadorCorretorPrincipal28",
             "tipoCorretor28");
 
+    /** Reconhece somente as chaves XML de personalização de corretoras. */
     public static boolean key(String key) {
         return key.startsWith("xml.") && NAMES.contains(key.substring(4));
     }

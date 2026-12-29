@@ -21,8 +21,8 @@ import java.util.Set;
 /** Regras adicionais validadas contra os contratos locais do catálogo. */
 public final class SensitiveRules {
 
-    private static final int MAX_BYTES = 1024 * 1024;
-    private static final Set<String> ACTIONS = Set.of("NAME", "DIGITS", "PHONE", "EMAIL", "ADDRESS", "DOCUMENT",
+    private static final int LIMITE_DE_BYTES = 1024 * 1024;
+    private static final Set<String> ACOES_PERMITIDAS = Set.of("NAME", "DIGITS", "PHONE", "EMAIL", "ADDRESS", "DOCUMENT",
             "PLATE", "VIN", "REVIEW");
 
     private record Target(String format, String layout, String record, String field, int start) {
@@ -31,161 +31,178 @@ public final class SensitiveRules {
     private record JsonTarget(String project, String layout, String field) {
     }
 
-    private final Map<Target, String> actions;
-    private final Map<JsonTarget, String> jsonActions;
-    private final JsonNode rules;
-    private static final Set<String> PROJECTS = Set.of("ACSA", "ACAllianz", "ACHDI", "ACZurich");
+    private final Map<Target, String> acoesPorCampo;
+    private final Map<JsonTarget, String> acoesPorCampoJson;
+    private final JsonNode regrasSensiveis;
+    private static final Set<String> PROJETOS_SUPORTADOS = Set.of("ACSA", "ACAllianz", "ACHDI", "ACZurich");
 
-    private SensitiveRules(Map<Target, String> actions, Map<JsonTarget, String> jsonActions, JsonNode rules) {
-        this.actions = Map.copyOf(actions);
-        this.jsonActions = Map.copyOf(jsonActions);
-        this.rules = rules.deepCopy();
+    private SensitiveRules(Map<Target, String> acoes, Map<JsonTarget, String> acoesJson, JsonNode regras) {
+        this.acoesPorCampo = Map.copyOf(acoes);
+        this.acoesPorCampoJson = Map.copyOf(acoesJson);
+        this.regrasSensiveis = regras.deepCopy();
     }
 
     public static SensitiveRules load(Catalog catalog, Path file) {
-        int number = 0;
+        int numero = 0;
         try {
             if (catalog == null || file == null) {
-                throw invalid();
+                throw criarErro();
             }
             byte[] bytes;
-            try (InputStream in = Files.newInputStream(file)) {
-                bytes = in.readNBytes(MAX_BYTES + 1);
+            try (InputStream entrada = Files.newInputStream(file)) {
+                bytes = entrada.readNBytes(LIMITE_DE_BYTES + 1);
             }
-            if (bytes.length > MAX_BYTES) {
-                throw invalid();
+            if (bytes.length > LIMITE_DE_BYTES) {
+                throw criarErro();
             }
+
             String json = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
             if (json.startsWith("\uFEFF")) {
                 json = json.substring(1);
             }
-            JsonNode root = Catalog.JSON.copy()
+
+            JsonNode raiz = Catalog.JSON.copy()
                     .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                     .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
                     .readTree(json);
-            keys(root, Set.of("version", "rules"));
-            if (!root.path("version").isIntegralNumber() || !root.path("version").canConvertToInt()
-                    || root.path("version").intValue() != 1 || !root.path("rules").isArray()) {
-                throw invalid();
+            coletarChaves(raiz, Set.of("version", "rules"));
+            if (!raiz.path("version").isIntegralNumber() || !raiz.path("version").canConvertToInt()
+                    || raiz.path("version").intValue() != 1 || !raiz.path("rules").isArray()) {
+                throw criarErro();
             }
-            if (root.path("rules").isEmpty()) {
-                return new SensitiveRules(Map.of(), Map.of(), root);
+            if (raiz.path("rules").isEmpty()) {
+                return new SensitiveRules(Map.of(), Map.of(), raiz);
             }
-            ExportContracts exports = new ExportContracts();
-            JsonNode inventory = catalog.inventory(), xmlFields = catalog.xmlFields();
-            Map<Target, String> actions = new HashMap<>();
-            Map<JsonTarget, String> jsonActions = new HashMap<>();
-            for (JsonNode rule : root.path("rules")) {
-                number++;
-                String format = string(rule, "format"), layout = string(rule, "layout"), field = string(rule, "field");
-                String project = string(rule, "project"), action = string(rule, "action");
-                if (!ACTIONS.contains(action)) {
-                    throw invalid();
+
+            ExportContracts exportacoes = new ExportContracts();
+            JsonNode inventario = catalog.inventory(), camposXml = catalog.xmlFields();
+            Map<Target, String> acoes = new HashMap<>();
+            Map<JsonTarget, String> acoesJson = new HashMap<>();
+
+            for (JsonNode regra : raiz.path("rules")) {
+                numero++;
+                String formato = lerTexto(regra, "format"), layout = lerTexto(regra, "layout"), campo =
+                        lerTexto(regra, "field");
+                String projeto = lerTexto(regra, "project"), acao = lerTexto(regra, "action");
+                if (!ACOES_PERMITIDAS.contains(acao)) {
+                    throw criarErro();
                 }
-                String record = "";
-                int start = 0;
-                if (format.equals("BATCH")) {
-                    keys(rule, Set.of("project", "format", "layout", "record", "field", "start", "action"));
-                    record = string(rule, "record");
-                    JsonNode pos = rule.path("start");
-                    if (!pos.isIntegralNumber() || !pos.canConvertToInt() || pos.intValue() < 1) {
-                        throw invalid();
+
+                String registro = "";
+                int inicio = 0;
+                if (formato.equals("BATCH")) {
+                    coletarChaves(regra, Set.of("project", "format", "layout", "record", "field", "start", "action"));
+                    registro = lerTexto(regra, "record");
+                    JsonNode posicao = regra.path("start");
+                    if (!posicao.isIntegralNumber() || !posicao.canConvertToInt() || posicao.intValue() < 1) {
+                        throw criarErro();
                     }
-                    start = pos.intValue();
-                    String expectedProject = batchProject(inventory, layout);
-                    if (!project.equals(expectedProject)) {
-                        throw invalid();
+                    inicio = posicao.intValue();
+                    String projetoEsperado = identificarProjetoBatch(inventario, layout);
+                    if (!projeto.equals(projetoEsperado)) {
+                        throw criarErro();
                     }
-                    JsonNode found = null;
-                    for (JsonNode r : catalog.layout(layout).path("registros")) {
-                        if (r.path("codigo").asText().equals(record)) {
-                            for (JsonNode f : r.path("campos")) {
-                                if (f.path("nome").asText().equals(field) && f.path("inicio").asInt() == start) {
-                                    if (found != null) {
-                                        throw invalid();
+
+                    JsonNode encontrado = null;
+                    for (JsonNode registroCatalogo : catalog.layout(layout).path("registros")) {
+                        if (registroCatalogo.path("codigo").asText().equals(registro)) {
+                            for (JsonNode campoCatalogo : registroCatalogo.path("campos")) {
+                                if (campoCatalogo.path("nome").asText().equals(campo)
+                                        && campoCatalogo.path("inicio").asInt() == inicio) {
+                                    if (encontrado != null) {
+                                        throw criarErro();
                                     }
-                                    found = f;
+                                    encontrado = campoCatalogo;
                                 }
                             }
                         }
                     }
-                    if (found == null || record.length() != 2) {
-                        throw invalid();
+                    if (encontrado == null || registro.length() != 2) {
+                        throw criarErro();
                     }
-                    protection(field, found.path("action").asText(""), action);
-                } else if (format.equals("JSON") || format.equals("XML")) {
-                    keys(rule, Set.of("project", "format", "layout", "field", "action", "newField"));
-                    boolean newField = rule.has("newField");
-                    if (newField && (!rule.path("newField").isBoolean() || !rule.path("newField").booleanValue())) {
-                        throw invalid();
+                    validarProtecao(campo, encontrado.path("action").asText(""), acao);
+                } else if (formato.equals("JSON") || formato.equals("XML")) {
+                    coletarChaves(regra, Set.of("project", "format", "layout", "field", "action", "newField"));
+                    boolean novoCampo = regra.has("newField");
+                    if (novoCampo && (!regra.path("newField").isBoolean() || !regra.path("newField").booleanValue())) {
+                        throw criarErro();
                     }
-                    JsonNode profile = exports.find(layout);
-                    if (profile != null) {
-                        if (newField || field.startsWith("Autenticacao.") || field.contains(".Autenticacao.")
-                                || !profile.path("format").asText().equals(format)
-                                || !project.equals(prefixProject(layout))) {
-                            throw invalid();
+
+                    JsonNode perfil = exportacoes.find(layout);
+                    if (perfil != null) {
+                        if (novoCampo || campo.startsWith("Autenticacao.") || campo.contains(".Autenticacao.")
+                                || !perfil.path("format").asText().equals(formato)
+                                || !projeto.equals(identificarProjetoPeloPrefixo(layout))) {
+                            throw criarErro();
                         }
-                        JsonNode f = profile.path("fields").get(field);
-                        if (f == null) {
-                            throw invalid();
+
+                        JsonNode campoCatalogo = perfil.path("fields").get(campo);
+                        if (campoCatalogo == null) {
+                            throw criarErro();
                         }
-                        protection(f.path("name").asText(), f.path("action").asText(""), action);
-                    } else if (format.equals("XML")) {
-                        if (newField || !layout.equals("SOAP-SA") || !project.equals("SA")) {
-                            throw invalid();
+                        validarProtecao(campoCatalogo.path("name").asText(),
+                                campoCatalogo.path("action").asText(""), acao);
+                    } else if (formato.equals("XML")) {
+                        if (novoCampo || !layout.equals("SOAP-SA") || !projeto.equals("SA")) {
+                            throw criarErro();
                         }
-                        JsonNode f = named(xmlFields, field);
-                        if (f == null) {
-                            throw invalid();
+
+                        JsonNode campoCatalogo = localizarPeloNome(camposXml, campo);
+                        if (campoCatalogo == null) {
+                            throw criarErro();
                         }
-                        protection(field, "", action);
+                        validarProtecao(campo, "", acao);
                     } else {
-                        JsonNode contract = null;
-                        for (JsonNode c : inventory.path("contracts")) {
-                            if (c.path("id").asText().equals(layout)) {
-                                contract = c;
+                        JsonNode contrato = null;
+                        for (JsonNode contratoJson : inventario.path("contracts")) {
+                            if (contratoJson.path("id").asText().equals(layout)) {
+                                contrato = contratoJson;
                             }
                         }
-                        if (contract == null || !(project.equals("AC") || PROJECTS.contains(project))) {
-                            throw invalid();
+                        if (contrato == null || !(projeto.equals("AC") || PROJETOS_SUPORTADOS.contains(projeto))) {
+                            throw criarErro();
                         }
-                        JsonNode f = named(contract.path("fields"), field);
-                        if (Set.of("ListaParcelas", "ListaCoberturas").contains(field)) {
-                            throw invalid();
+
+                        JsonNode campoCatalogo = localizarPeloNome(contrato.path("fields"), campo);
+                        if (Set.of("ListaParcelas", "ListaCoberturas").contains(campo)) {
+                            throw criarErro();
                         }
-                        if (newField ? f != null || !field.matches("[A-Za-z][A-Za-z0-9_]{0,127}") : f == null) {
-                            throw invalid();
+                        if (novoCampo ? campoCatalogo != null || !campo.matches("[A-Za-z][A-Za-z0-9_]{0,127}")
+                                : campoCatalogo == null) {
+                            throw criarErro();
                         }
-                        protection(field, "", action);
+                        validarProtecao(campo, "", acao);
                     }
                 } else {
-                    throw invalid();
+                    throw criarErro();
                 }
-                if (format.equals("JSON")) {
-                    if (jsonActions.putIfAbsent(new JsonTarget(project, layout, field), action) != null) {
-                        throw invalid();
+                if (formato.equals("JSON")) {
+                    if (acoesJson.putIfAbsent(new JsonTarget(projeto, layout, campo), acao) != null) {
+                        throw criarErro();
                     }
                     continue;
                 }
-                Target target = new Target(format, layout, record, field, start);
-                if (actions.putIfAbsent(target, action) != null) {
-                    throw invalid();
+
+                Target alvo = new Target(formato, layout, registro, campo, inicio);
+                if (acoes.putIfAbsent(alvo, acao) != null) {
+                    throw criarErro();
                 }
             }
-            number = 0;
-            for (var e : jsonActions.entrySet()) {
-                JsonTarget k = e.getKey();
-                String shared = jsonActions.get(new JsonTarget("AC", k.layout(), k.field()));
-                if (shared != null && !shared.equals(e.getValue()) && !e.getValue().equals("REVIEW")) {
-                    throw invalid();
+            numero = 0;
+            for (var itemDoMapa : acoesJson.entrySet()) {
+                JsonTarget alvoJson = itemDoMapa.getKey();
+                String compartilhado = acoesJson.get(new JsonTarget("AC", alvoJson.layout(), alvoJson.field()));
+                if (compartilhado != null && !compartilhado.equals(itemDoMapa.getValue())
+                        && !itemDoMapa.getValue().equals("REVIEW")) {
+                    throw criarErro();
                 }
             }
-            return new SensitiveRules(actions, jsonActions, root);
-        } catch (Exception e) {
+
+            return new SensitiveRules(acoes, acoesJson, raiz);
+        } catch (Exception excecao) {
             // Exceções de I/O e de parsing podem conter trechos do arquivo.
-            if (number > 0) {
-                throw new IllegalArgumentException("Regra sensível inválida na posição " + number
+            if (numero > 0) {
+                throw new IllegalArgumentException("Regra sensível inválida na posição " + numero
                         + ". Confira projeto, contrato, campo, posição, ação e duplicidade.");
             }
             throw new IllegalArgumentException(
@@ -193,23 +210,24 @@ public final class SensitiveRules {
         }
     }
 
-    private static String batchProject(JsonNode inventory, String layout) {
+    private static String identificarProjetoBatch(JsonNode inventario, String layout) {
         if (layout.equals("santander-emissao-propostas")) {
             return "AC";
         }
         if (layout.matches("hdi-.*-1589")) {
             return "SA";
         }
-        for (JsonNode p : inventory.path("products")) {
-            String id = p.path("id").asText();
-            if (layout.startsWith(id + "-")) {
-                return id;
+
+        for (JsonNode perfilJson : inventario.path("products")) {
+            String identificador = perfilJson.path("id").asText();
+            if (layout.startsWith(identificador + "-")) {
+                return identificador;
             }
         }
-        throw invalid();
+        throw criarErro();
     }
 
-    private static String prefixProject(String layout) {
+    private static String identificarProjetoPeloPrefixo(String layout) {
         if (layout.equals("Speedy-Multicalculo") || layout.startsWith("SA-")) {
             return "SA";
         }
@@ -219,96 +237,105 @@ public final class SensitiveRules {
         if (layout.startsWith("AC-")) {
             return "AC";
         }
+
         return "AC";
     }
 
-    private static JsonNode named(JsonNode fields, String name) {
-        JsonNode found = null;
-        for (JsonNode f : fields) {
-            if (f.path("name").asText().equals(name)) {
-                if (found != null) {
-                    throw invalid();
+    private static JsonNode localizarPeloNome(JsonNode campos, String nome) {
+        JsonNode encontrado = null;
+        for (JsonNode campoCatalogo : campos) {
+            if (campoCatalogo.path("name").asText().equals(nome)) {
+                if (encontrado != null) {
+                    throw criarErro();
                 }
-                found = f;
+                encontrado = campoCatalogo;
             }
         }
-        return found;
+
+        return encontrado;
     }
 
-    private static void protection(String field, String explicit, String action) {
-        String n = Synthetic.normalized(field).replaceFirst("\\d+$", "");
-        if (n.contains("filler") || n.contains("susep") || n.contains("tipoderegistro") || n.contains("tiporegistro")
-                || n.startsWith("codigo") && n.contains("seguradora")) {
-            throw invalid();
+    private static void validarProtecao(String campo, String explicito, String acao) {
+        String nomeNormalizado = Synthetic.normalized(campo).replaceFirst("\\d+$", "");
+        if (nomeNormalizado.contains("filler") || nomeNormalizado.contains("susep") || nomeNormalizado
+                .contains("tipoderegistro") || nomeNormalizado.contains("tiporegistro")
+                || nomeNormalizado.startsWith("codigo") && nomeNormalizado.contains("seguradora")) {
+            throw criarErro();
         }
-        if (action.equals("REVIEW")) {
+        if (acao.equals("REVIEW")) {
             return;
         }
-        String policy = FieldPolicies.policy(field);
-        if (!policy.equals("PRESERVE") && !policy.equals(action)) {
-            throw invalid();
+
+        String politica = FieldPolicies.obterPolitica(campo);
+        if (!politica.equals("PRESERVE") && !politica.equals(acao)) {
+            throw criarErro();
         }
-        if (!explicit.isEmpty() && !explicit.equals("PRESERVE") && !explicit.equals(action)) {
-            throw invalid();
+        if (!explicito.isEmpty() && !explicito.equals("PRESERVE") && !explicito.equals(acao)) {
+            throw criarErro();
         }
     }
 
-    private static void keys(JsonNode node, Set<String> allowed) {
-        if (node == null || !node.isObject()) {
-            throw invalid();
+    private static void coletarChaves(JsonNode no, Set<String> permitido) {
+        if (no == null || !no.isObject()) {
+            throw criarErro();
         }
-        Iterator<String> names = node.fieldNames();
-        while (names.hasNext()) {
-            if (!allowed.contains(names.next())) {
-                throw invalid();
+
+        Iterator<String> nomes = no.fieldNames();
+        while (nomes.hasNext()) {
+            if (!permitido.contains(nomes.next())) {
+                throw criarErro();
             }
         }
     }
 
-    private static String string(JsonNode node, String key) {
-        if (!node.path(key).isTextual() || node.path(key).textValue().isBlank()) {
-            throw invalid();
+    private static String lerTexto(JsonNode no, String chave) {
+        if (!no.path(chave).isTextual() || no.path(chave).textValue().isBlank()) {
+            throw criarErro();
         }
-        return node.path(key).textValue();
+
+        return no.path(chave).textValue();
     }
 
-    private static IllegalArgumentException invalid() {
+    private static IllegalArgumentException criarErro() {
         return new IllegalArgumentException("Arquivo de regras sensíveis inválido");
     }
 
     public String action(String format, String layout, String record, String field, int start) {
         if ("JSON".equals(format)) {
-            return jsonActions.get(new JsonTarget(prefixProject(layout), layout, field));
+            return acoesPorCampoJson.get(new JsonTarget(identificarProjetoPeloPrefixo(layout), layout, field));
         }
-        return actions.get(new Target(format, layout, "BATCH".equals(format) ? record : "", field,
+
+        return acoesPorCampo.get(new Target(format, layout, "BATCH".equals(format) ? record : "", field,
                 "BATCH".equals(format) ? start : 0));
     }
 
     public String jsonAction(String project, String layout, String field) {
-        if (project != null && !project.isBlank() && !PROJECTS.contains(project)) {
+        if (project != null && !project.isBlank() && !PROJETOS_SUPORTADOS.contains(project)) {
             throw new IllegalArgumentException("Projeto inválido para contrato JSON compartilhado");
         }
         if (project == null || project.isBlank()) {
-            for (JsonTarget target : jsonActions.keySet()) {
-                if (target.layout().equals(layout) && target.field().equals(field) && !target.project().equals("AC")) {
+            for (JsonTarget alvo : acoesPorCampoJson.keySet()) {
+                if (alvo.layout().equals(layout) && alvo.field().equals(field) && !alvo.project().equals("AC")) {
                     throw new IllegalArgumentException("Projeto obrigatório para regra sensível específica");
                 }
             }
-            return jsonActions.get(new JsonTarget("AC", layout, field));
+
+            return acoesPorCampoJson.get(new JsonTarget("AC", layout, field));
         }
-        String specific = jsonActions.get(new JsonTarget(project, layout, field));
-        return specific != null ? specific : jsonActions.get(new JsonTarget("AC", layout, field));
+
+        String especifico = acoesPorCampoJson.get(new JsonTarget(project, layout, field));
+        return especifico != null ? especifico : acoesPorCampoJson.get(new JsonTarget("AC", layout, field));
     }
 
     public void addDeclaredFields(String layout, Set<String> fields) {
-        for (JsonNode rule : rules.path("rules")) {
-            if (rule.path("newField").asBoolean(false) && rule.path("layout").asText().equals(layout)) {
-                fields.add(rule.path("field").asText());
+        for (JsonNode regra : regrasSensiveis.path("rules")) {
+            if (regra.path("newField").asBoolean(false) && regra.path("layout").asText().equals(layout)) {
+                fields.add(regra.path("field").asText());
             }
         }
     }
 
     public JsonNode description() {
-        return rules.deepCopy();
+        return regrasSensiveis.deepCopy();
     }
 }

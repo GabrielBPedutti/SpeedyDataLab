@@ -25,41 +25,43 @@ class ApiSurfaceTest {
 
     @Test
     void fileAndZipInspectionsExposeEncodingAndDiagnostic() throws Exception {
-        for (Class<?> type : Set.of(FileSanitization.Inspection.class, ZipSanitizer.Entry.class)) {
-            assertEquals(String.class, type.getMethod("encoding").getReturnType());
-            assertEquals(String.class, type.getMethod("diagnostic").getReturnType());
+        for (Class<?> tipo : Set.of(FileSanitization.Inspection.class, ZipSanitizer.Entry.class)) {
+            assertEquals(String.class, tipo.getMethod("encoding").getReturnType());
+            assertEquals(String.class, tipo.getMethod("diagnostic").getReturnType());
         }
     }
 
     @Test
     void preservesPublicRoutes() {
-        Set<String> routes = new TreeSet<>();
-        var database = mock(JdbcTemplate.class);
-        try (var context = new AnnotationConfigWebApplicationContext()) {
-            context.setServletContext(new MockServletContext());
-            context.register(WebMvcConfigurationSupport.class);
-            context.scan(CatalogController.class.getPackageName(), ExecutionHistory.class.getPackageName());
-            context.addBeanFactoryPostProcessor(factory -> {
-                factory.registerSingleton("catalog", new Catalog());
-                factory.registerSingleton("store", mock(BundleStore.class));
-                factory.registerSingleton("runner", mock(ExecutionEngine.class));
-                factory.registerSingleton("campaigns", mock(CampaignEngine.class));
-                factory.registerSingleton("jdbcTemplate", database);
-            });
-            context.refresh();
+        Set<String> rotas = new TreeSet<>();
+        var bancoDeDados = mock(JdbcTemplate.class);
 
-            assertNotNull(context.getBean(ApiExceptionHandler.class));
-            var mapping = context.getBean(RequestMappingHandlerMapping.class);
-            mapping.getHandlerMethods().forEach((route, handler) -> {
-                var methods = route.getMethodsCondition().getMethods();
-                assertEquals(1, methods.size(), handler.toString());
-                for (String path : route.getPatternValues()) {
-                    String key = methods.iterator().next() + " " + path;
-                    assertTrue(routes.add(key), "Rota duplicada: " + key);
+        try (var contexto = new AnnotationConfigWebApplicationContext()) {
+            contexto.setServletContext(new MockServletContext());
+            contexto.register(WebMvcConfigurationSupport.class);
+            contexto.scan(CatalogController.class.getPackageName(), ExecutionHistory.class.getPackageName());
+            contexto.addBeanFactoryPostProcessor(fabrica -> {
+                fabrica.registerSingleton("catalog", new Catalog());
+                fabrica.registerSingleton("store", mock(BundleStore.class));
+                fabrica.registerSingleton("runner", mock(ExecutionEngine.class));
+                fabrica.registerSingleton("campaigns", mock(CampaignEngine.class));
+                fabrica.registerSingleton("jdbcTemplate", bancoDeDados);
+            });
+            contexto.refresh();
+
+            assertNotNull(contexto.getBean(ApiExceptionHandler.class));
+            var mapeamento = contexto.getBean(RequestMappingHandlerMapping.class);
+            mapeamento.getHandlerMethods().forEach((rota, manipulador) -> {
+                var metodos = rota.getMethodsCondition().getMethods();
+                assertEquals(1, metodos.size(), manipulador.toString());
+
+                for (String caminho : rota.getPatternValues()) {
+                    String chave = metodos.iterator().next() + " " + caminho;
+                    assertTrue(rotas.add(chave), "Rota duplicada: " + chave);
                 }
             });
         }
-        verifyNoInteractions(database);
+        verifyNoInteractions(bancoDeDados);
 
         assertEquals(Set.of(
                 "GET /api/catalog",
@@ -87,6 +89,6 @@ class ApiSurfaceTest {
                 "GET /api/campaigns/{id}",
                 "POST /api/campaigns/{id}/cancel",
                 "POST /api/bundles/{id}/reduce",
-                "GET /api/history"), routes);
+                "GET /api/history"), rotas);
     }
 }

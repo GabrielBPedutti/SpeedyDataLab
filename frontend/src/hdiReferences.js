@@ -1,201 +1,393 @@
-import {decodeArtifact} from './artifactEncoding.js';
+import { decodeArtifact as decodificarArtefato } from './artifactEncoding.js';
 
-const quoteContracts = new Set(['CotacaoRequest', 'ACHDI-CotacaoRequest']);
-const proposalContracts = new Set(['PropostaRequest', 'AC-PropostaRequest']);
+const contratosDeCotacao = new Set(['CotacaoRequest', 'ACHDI-CotacaoRequest']);
+const contratosDeProposta = new Set(['PropostaRequest', 'AC-PropostaRequest']);
 
-export function hasReferencePair(entries) {
-    return entries.some(e => quoteContracts.has(e.contract)) && entries.some(e => proposalContracts.has(e.contract));
+function hasParDeReferencias(entradas) {
+    return (
+        entradas.some(entradaAtual => contratosDeCotacao.has(entradaAtual.contract)) &&
+        entradas.some(entradaAtual => contratosDeProposta.has(entradaAtual.contract))
+    );
 }
 
-const digits = value => String(value ?? '').replace(/^0+(?=\d)/, '');
-const canonical = value => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const same = (a, b) => Boolean(a && b && a === b);
-const numberKey = value => /^\d+$/.test(value) ? digits(value) : value;
+const removerZerosIniciais = valor => String(valor ?? '').replace(/^0+(?=\d)/, '');
 
-function records(workspace) {
-    const byId = new Map(workspace.files.map((file, index) => [
-        file.id, {file, index: index + 1, fields: new Map(), product: ''}
-    ]));
-    for (const item of workspace.cases) {
-        for (const movement of item.movements) {
-            for (const group of movement.groups) {
-                for (const field of group.fields) {
-                    const record = byId.get(field.id.split(':')[0]);
-                    if (!record) continue;
-                    record.product = item.product;
-                    const path = field.path.replace(/\[\d+\]/g, '');
-                    record.fields.set(path, field);
+const normalizarIdentificador = valor =>
+    String(valor ?? '')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '');
+
+const isMesmoValor = (primeiroValor, segundoValor) =>
+    Boolean(primeiroValor && segundoValor && primeiroValor === segundoValor);
+
+const normalizarNumero = valor => (/^\d+$/.test(valor) ? removerZerosIniciais(valor) : valor);
+
+function coletarRegistros(areaDeTrabalho) {
+    const registrosPorId = new Map(
+        areaDeTrabalho.files.map((arquivo, indice) => [
+            arquivo.id,
+            { file: arquivo, index: indice + 1, fields: new Map(), product: '' }
+        ])
+    );
+
+    // Uma divergência pode separar o par em casos distintos. O prefixo do campo identifica o arquivo de origem.
+    for (const item of areaDeTrabalho.cases) {
+        for (const movimento of item.movements) {
+            for (const grupo of movimento.groups) {
+                for (const campo of grupo.fields) {
+                    const registro = registrosPorId.get(campo.id.split(':')[0]);
+                    if (!registro) {
+                        continue;
+                    }
+
+                    registro.product = item.product;
+
+                    const caminho = campo.path.replace(/\[\d+\]/g, '');
+
+                    registro.fields.set(caminho, campo);
                 }
             }
         }
     }
-    return [...byId.values()];
+
+    return [...registrosPorId.values()];
 }
 
-function request(record, proposal) {
-    const get = key => record.fields.get('/' + key);
-    const insurer = digits(get('CodigoSeguradora')?.value);
-    if (insurer ? insurer !== '46' : record.product !== 'ACHDI') return null;
+function lerRequisicao(registro, isProposta) {
+    const obterCampo = chave => registro.fields.get('/' + chave);
+    const seguradora = removerZerosIniciais(obterCampo('CodigoSeguradora')?.value);
+
+    if (seguradora ? seguradora !== '46' : registro.product !== 'ACHDI') {
+        return null;
+    }
+
     return {
-        ...record,
-        calc: get(proposal ? 'NumeroCalculoAutocompara21' : 'NumeroCalculo'),
-        group: get(proposal ? 'NumeroCotacaoAutocompara21' : 'NumeroCotacaoAutocompara'),
-        proposal: proposal ? get('NumeroProposta05') : null,
-        document: digits(canonical(get(proposal ? 'NumeroCPFCGC10' : 'NumeroDocumento')?.value)),
-        plate: canonical(get(proposal ? 'NumeroPlacaAuto20' : 'Placa')?.value),
-        vin: canonical(get(proposal ? 'NumeroChassi20' : 'Chassi')?.value)
+        ...registro,
+        calc: obterCampo(isProposta ? 'NumeroCalculoAutocompara21' : 'NumeroCalculo'),
+        group: obterCampo(isProposta ? 'NumeroCotacaoAutocompara21' : 'NumeroCotacaoAutocompara'),
+        proposal: isProposta ? obterCampo('NumeroProposta05') : null,
+        document: removerZerosIniciais(
+            normalizarIdentificador(obterCampo(isProposta ? 'NumeroCPFCGC10' : 'NumeroDocumento')?.value)
+        ),
+        plate: normalizarIdentificador(obterCampo(isProposta ? 'NumeroPlacaAuto20' : 'Placa')?.value),
+        vin: normalizarIdentificador(obterCampo(isProposta ? 'NumeroChassi20' : 'Chassi')?.value)
     };
 }
 
-function evidence(record) {
-    const contract = record.file.contract;
-    const get = path => record.fields.get(path)?.value;
-    const soap = (operation, direction, name) =>
-        get('/Envelope/Body/' + operation + '/' + direction + '/Documento/' + name);
-    if (['ACHDI-SOAP-CalcularCotacaoSantanderResponse', 'ACHDI-SOAP-CalcularCotacaoSantander'].includes(contract)) {
-        const read = name => soap(contract.slice('ACHDI-SOAP-'.length),
-            contract.endsWith('Response') ? 'dsSaida' : 'dsEntrada', name);
-        return {calc: read('NumCotacaoExterno'), vin: canonical(read('Automovel/chassi')),
-            plate: canonical(read('Automovel/Placa')), document: digits(canonical(read('Cliente/CPFCNPJ')))};
+function obterEvidencia(registro) {
+    const contrato = registro.file.contract;
+    const obterCampo = caminho => registro.fields.get(caminho)?.value;
+    const soap = (operacao, direcao, nome) =>
+        obterCampo('/Envelope/Body/' + operacao + '/' + direcao + '/Documento/' + nome);
+
+    if (['ACHDI-SOAP-CalcularCotacaoSantanderResponse', 'ACHDI-SOAP-CalcularCotacaoSantander'].includes(contrato)) {
+        const ler = nome =>
+            soap(contrato.slice('ACHDI-SOAP-'.length), contrato.endsWith('Response') ? 'dsSaida' : 'dsEntrada', nome);
+
+        return {
+            calc: ler('NumCotacaoExterno'),
+            vin: normalizarIdentificador(ler('Automovel/chassi')),
+            plate: normalizarIdentificador(ler('Automovel/Placa')),
+            document: removerZerosIniciais(normalizarIdentificador(ler('Cliente/CPFCNPJ')))
+        };
     }
-    if (contract === 'ACHDI-SOAP-ConfPropostaSantanderResponse') {
-        const read = name => soap('ConfPropostaSantanderResponse', 'dsSaida', name);
-        // Only use the observed external calculation as a hint unless independently confirmed.
-        return {calc: read('NumCotacaoExterno'), confirmation: true,
-            vin: canonical(read('Automovel/chassi')), plate: canonical(read('Automovel/Placa')),
-            document: digits(canonical(read('Cliente/CPFCNPJ')))};
+
+    if (contrato === 'ACHDI-SOAP-ConfPropostaSantanderResponse') {
+        const ler = nome => soap('ConfPropostaSantanderResponse', 'dsSaida', nome);
+
+        // O retorno da confirmação só pode orientar a correção automática se outra fonte confirmar o cálculo.
+        return {
+            calc: ler('NumCotacaoExterno'),
+            confirmation: true,
+            vin: normalizarIdentificador(ler('Automovel/chassi')),
+            plate: normalizarIdentificador(ler('Automovel/Placa')),
+            document: removerZerosIniciais(normalizarIdentificador(ler('Cliente/CPFCNPJ')))
+        };
     }
-    if (contract === 'ACHDI-SOAP-ConfPropostaSantander') {
-        // NumCotacaoExterno here is the internal Speedy ID, never the quotation key.
-        const read = name => soap('ConfPropostaSantander', 'dsEntrada', name);
-        return {proposal: read('NumPropCorretor'), vin: canonical(read('Automovel/chassi')),
-            plate: canonical(read('Automovel/Placa')), document: digits(canonical(read('Cliente/CPFCNPJ')))};
+
+    if (contrato === 'ACHDI-SOAP-ConfPropostaSantander') {
+        // No pedido de confirmação, NumCotacaoExterno contém o ID interno do Speedy, não a chave da cotação.
+        const ler = nome => soap('ConfPropostaSantander', 'dsEntrada', nome);
+
+        return {
+            proposal: ler('NumPropCorretor'),
+            vin: normalizarIdentificador(ler('Automovel/chassi')),
+            plate: normalizarIdentificador(ler('Automovel/Placa')),
+            document: removerZerosIniciais(normalizarIdentificador(ler('Cliente/CPFCNPJ')))
+        };
     }
-    if (contract === 'ACHDI-CotacaoResponse') {
-        return {calc: get('/NumeroCalculo'), group: get('/NumeroCotacaoAutocompara'),
-            vin: canonical(get('/Chassi')), plate: canonical(get('/Placa'))};
+
+    if (contrato === 'ACHDI-CotacaoResponse') {
+        return {
+            calc: obterCampo('/NumeroCalculo'),
+            group: obterCampo('/NumeroCotacaoAutocompara'),
+            vin: normalizarIdentificador(obterCampo('/Chassi')),
+            plate: normalizarIdentificador(obterCampo('/Placa'))
+        };
     }
-    if (contract === 'AC-PropostaResponse' && record.product === 'ACHDI') {
-        return {proposal: get('/NumeroProposta05')};
+
+    if (contrato === 'AC-PropostaResponse' && registro.product === 'ACHDI') {
+        return { proposal: obterCampo('/NumeroProposta05') };
     }
+
     return null;
 }
 
-function conflicts(a, b) {
-    return ['document', 'plate', 'vin'].some(k => a[k] && b[k] && a[k] !== b[k]);
+function hasConflitoDeIdentidade(primeiroValor, segundoValor) {
+    return ['document', 'plate', 'vin'].some(
+        chaveIdentidade =>
+            primeiroValor[chaveIdentidade] &&
+            segundoValor[chaveIdentidade] &&
+            primeiroValor[chaveIdentidade] !== segundoValor[chaveIdentidade]
+    );
 }
 
-function strong(a, b) {
-    return same(a.document, b.document) && a.document !== '0'
-        && (same(a.plate, b.plate) || same(a.vin, b.vin)) && !conflicts(a, b);
+function hasVinculoForte(primeiroValor, segundoValor) {
+    return (
+        isMesmoValor(primeiroValor.document, segundoValor.document) &&
+        primeiroValor.document !== '0' &&
+        (isMesmoValor(primeiroValor.plate, segundoValor.plate) || isMesmoValor(primeiroValor.vin, segundoValor.vin)) &&
+        !hasConflitoDeIdentidade(primeiroValor, segundoValor)
+    );
 }
 
-function reference(key, label, fields, sources) {
-    const normalize = key === 'group' ? value => value : numberKey;
-    const targets = fields.filter(Boolean);
-    const options = sources.filter(s => s[key]).map(s => ({value: s[key], label: 'Entrada ' + s.index}));
-    const fixed = new Set(options.map(o => normalize(o.value)));
-    const values = new Set([...fixed, ...targets.map(f => normalize(f.value))]);
-    return {key, label, targets, options, normalize, ambiguous: fixed.size > 1,
-        suggested: options[0]?.value || targets[0]?.value || '',
-        mismatch: values.size > 1 || targets.length !== fields.length || targets.some(f => !f.value)};
+function montarReferencia(chave, rotulo, campos, fontes) {
+    const normalizar = chave === 'group' ? valor => valor : normalizarNumero;
+    const camposDeDestino = campos.filter(Boolean);
+    const opcoes = fontes
+        .filter(fonte => fonte[chave])
+        .map(fonte => ({ value: fonte[chave], label: 'Entrada ' + fonte.index }));
+    const valoresFixos = new Set(opcoes.map(opcaoAtual => normalizar(opcaoAtual.value)));
+    const valores = new Set([...valoresFixos, ...camposDeDestino.map(campoAtual => normalizar(campoAtual.value))]);
+
+    return {
+        key: chave,
+        label: rotulo,
+        targets: camposDeDestino,
+        options: opcoes,
+        normalize: normalizar,
+        ambiguous: valoresFixos.size > 1,
+        suggested: opcoes[0]?.value || camposDeDestino[0]?.value || '',
+        mismatch:
+            valores.size > 1 ||
+            camposDeDestino.length !== campos.length ||
+            camposDeDestino.some(campoAtual => !campoAtual.value)
+    };
 }
 
-export function diagnoseHdi(workspace) {
-    if (!hasReferencePair(workspace.files)) return [];
-    const all = records(workspace);
-    const quotes = all.filter(r => quoteContracts.has(r.file.contract)).map(r => request(r, false)).filter(Boolean);
-    const proposals = all.filter(r => proposalContracts.has(r.file.contract)).map(r => request(r, true)).filter(Boolean);
-    const single = quotes.length === 1 && proposals.length === 1;
-    const sources = all.map(r => {
-        const data = evidence(r);
-        return data && {...data, index: r.index};
-    }).filter(Boolean);
-    const pairs = [];
-    for (const proposal of proposals) {
-        for (const quote of quotes) {
-            const related = strong(quote, proposal);
-            const byCalc = same(digits(quote.calc?.value), digits(proposal.calc?.value));
-            const byGroup = same(quote.group?.value, proposal.group?.value);
-            if (!single && !related && !byCalc && !byGroup) continue;
-            if (!single && !byCalc && !byGroup && quotes.some(other =>
-                same(digits(other.calc?.value), digits(proposal.calc?.value))
-                && same(other.group?.value, proposal.group?.value))) continue;
-            if (conflicts(quote, proposal) && !byCalc && !byGroup) continue;
-            const relevant = sources.filter(s => !conflicts(quote, s) && !conflicts(proposal, s)
-                && (single || strong(quote, s) || same(s.calc, quote.calc?.value)));
-            const refs = [
-                reference('calc', 'Número do cálculo', [quote.calc, proposal.calc], relevant),
-                reference('group', 'Agrupador da cotação', [quote.group, proposal.group], relevant)
-            ];
-            if (proposal.proposal || relevant.some(s => s.proposal)) {
-                refs.push(reference('proposal', 'Número da proposta', [proposal.proposal], relevant));
+function diagnosticarReferenciasHdi(areaDeTrabalho) {
+    if (!hasParDeReferencias(areaDeTrabalho.files)) {
+        return [];
+    }
+
+    const todosRegistros = coletarRegistros(areaDeTrabalho);
+    const cotacoes = todosRegistros
+        .filter(registroAtual => contratosDeCotacao.has(registroAtual.file.contract))
+        .map(registroAtual => lerRequisicao(registroAtual, false))
+        .filter(Boolean);
+    const propostas = todosRegistros
+        .filter(registroAtual => contratosDeProposta.has(registroAtual.file.contract))
+        .map(registroAtual => lerRequisicao(registroAtual, true))
+        .filter(Boolean);
+    const isParUnico = cotacoes.length === 1 && propostas.length === 1;
+    const fontes = todosRegistros
+        .map(registroAtual => {
+            const dados = obterEvidencia(registroAtual);
+            return dados && { ...dados, index: registroAtual.index };
+        })
+        .filter(Boolean);
+    const pares = [];
+
+    for (const proposta of propostas) {
+        for (const cotacao of cotacoes) {
+            const isVinculoConfirmado = hasVinculoForte(cotacao, proposta);
+            const isMesmoCalculo = isMesmoValor(
+                removerZerosIniciais(cotacao.calc?.value),
+                removerZerosIniciais(proposta.calc?.value)
+            );
+            const isMesmoAgrupador = isMesmoValor(cotacao.group?.value, proposta.group?.value);
+
+            if (!isParUnico && !isVinculoConfirmado && !isMesmoCalculo && !isMesmoAgrupador) {
+                continue;
             }
-            if (!refs.some(r => r.mismatch)) continue;
-            const ambiguous = !single || !related || refs.some(r => r.ambiguous)
-                || sources.length !== relevant.length
-                || relevant.some(s => s.confirmation && s.calc
-                    && !same(digits(s.calc), digits(quote.calc?.value))
-                    && !relevant.some(other => !other.confirmation && same(digits(s.calc), digits(other.calc))))
-                || relevant.some(s => !strong(quote, s) && !same(s.calc, quote.calc?.value));
-            pairs.push({quote, proposal, refs, ambiguous, count: all.length});
+            if (
+                !isParUnico &&
+                !isMesmoCalculo &&
+                !isMesmoAgrupador &&
+                cotacoes.some(
+                    outro =>
+                        isMesmoValor(
+                            removerZerosIniciais(outro.calc?.value),
+                            removerZerosIniciais(proposta.calc?.value)
+                        ) && isMesmoValor(outro.group?.value, proposta.group?.value)
+                )
+            ) {
+                continue;
+            }
+
+            if (hasConflitoDeIdentidade(cotacao, proposta) && !isMesmoCalculo && !isMesmoAgrupador) {
+                continue;
+            }
+
+            const evidenciasRelevantes = fontes.filter(
+                fonte =>
+                    !hasConflitoDeIdentidade(cotacao, fonte) &&
+                    !hasConflitoDeIdentidade(proposta, fonte) &&
+                    (isParUnico || hasVinculoForte(cotacao, fonte) || isMesmoValor(fonte.calc, cotacao.calc?.value))
+            );
+            const referencias = [
+                montarReferencia('calc', 'Número do cálculo', [cotacao.calc, proposta.calc], evidenciasRelevantes),
+                montarReferencia('group', 'Agrupador da cotação', [cotacao.group, proposta.group], evidenciasRelevantes)
+            ];
+
+            if (proposta.proposal || evidenciasRelevantes.some(fonte => fonte.proposal)) {
+                referencias.push(
+                    montarReferencia('proposal', 'Número da proposta', [proposta.proposal], evidenciasRelevantes)
+                );
+            }
+
+            if (!referencias.some(referenciaAtual => referenciaAtual.mismatch)) {
+                continue;
+            }
+
+            const isAmbiguo =
+                !isParUnico ||
+                !isVinculoConfirmado ||
+                referencias.some(referenciaAtual => referenciaAtual.ambiguous) ||
+                fontes.length !== evidenciasRelevantes.length ||
+                evidenciasRelevantes.some(
+                    fonte =>
+                        fonte.confirmation &&
+                        fonte.calc &&
+                        !isMesmoValor(removerZerosIniciais(fonte.calc), removerZerosIniciais(cotacao.calc?.value)) &&
+                        !evidenciasRelevantes.some(
+                            outro =>
+                                !outro.confirmation &&
+                                isMesmoValor(removerZerosIniciais(fonte.calc), removerZerosIniciais(outro.calc))
+                        )
+                ) ||
+                evidenciasRelevantes.some(
+                    fonte => !hasVinculoForte(cotacao, fonte) && !isMesmoValor(fonte.calc, cotacao.calc?.value)
+                );
+
+            pares.push({
+                quote: cotacao,
+                proposal: proposta,
+                refs: referencias,
+                ambiguous: isAmbiguo,
+                count: todosRegistros.length
+            });
         }
     }
-    return pairs;
+
+    return pares;
 }
 
-export function planReferences(pair, values) {
-    const changes = [];
-    for (const ref of pair.refs) {
-        const value = values[ref.key] ?? '';
-        if (ref.targets.length !== (ref.key === 'proposal' ? 1 : 2) || ref.targets.some(f => !f.editable)) {
-            throw Error(ref.label + ' ausente ou sem edição permitida.');
+function planejarReferencias(par, valores) {
+    const alteracoes = [];
+
+    for (const referencia of par.refs) {
+        const valor = valores[referencia.key] ?? '';
+
+        if (
+            referencia.targets.length !== (referencia.key === 'proposal' ? 1 : 2) ||
+            referencia.targets.some(campoAtual => !campoAtual.editable)
+        ) {
+            throw Error(referencia.label + ' ausente ou sem edição permitida.');
         }
-        if (ref.key === 'group') {
-            if (!/^[A-Za-z0-9_-]{1,36}$/.test(value)) throw Error('Informe um agrupador de até 36 letras, números, _ ou -.');
-        } else if (!/^\d{1,19}$/.test(value) || BigInt(value) < 1n || BigInt(value) > 9223372036854775807n) {
-            throw Error(ref.label + ' deve ser um inteiro positivo de até 64 bits.');
+
+        if (referencia.key === 'group') {
+            if (!/^[A-Za-z0-9_-]{1,36}$/.test(valor)) {
+                throw Error('Informe um agrupador de até 36 letras, números, _ ou -.');
+            }
+        } else if (!/^\d{1,19}$/.test(valor) || BigInt(valor) < 1n || BigInt(valor) > 9223372036854775807n) {
+            throw Error(referencia.label + ' deve ser um inteiro positivo de até 64 bits.');
         }
-        for (const field of ref.targets) {
-            if (ref.normalize(field.value) === ref.normalize(value)) continue;
-            const next = field.type === 'number' && ref.key !== 'group' ? digits(value) : value;
-            if (field.type === 'number' && !/^\d+$/.test(next)) throw Error(ref.label + ' exige valor numérico.');
-            changes.push({fieldId: field.id, value: next, field, label: ref.label,
-                index: field.id.startsWith(pair.quote.file.id + ':') ? pair.quote.index : pair.proposal.index});
+
+        for (const campo of referencia.targets) {
+            if (referencia.normalize(campo.value) === referencia.normalize(valor)) {
+                continue;
+            }
+
+            const proximo = campo.type === 'number' && referencia.key !== 'group' ? removerZerosIniciais(valor) : valor;
+
+            if (campo.type === 'number' && !/^\d+$/.test(proximo)) {
+                throw Error(referencia.label + ' exige valor numérico.');
+            }
+
+            alteracoes.push({
+                fieldId: campo.id,
+                value: proximo,
+                field: campo,
+                label: referencia.label,
+                index: campo.id.startsWith(par.quote.file.id + ':') ? par.quote.index : par.proposal.index
+            });
         }
     }
-    if (!changes.length) throw Error('Escolha ao menos uma alteração ou mantenha as referências originais.');
-    return changes;
+
+    if (!alteracoes.length) {
+        throw Error('Escolha ao menos uma alteração ou mantenha as referências originais.');
+    }
+
+    return alteracoes;
 }
 
-export function validateCopy(workspace, result, changes) {
-    const files = new Map(result.files?.map(file => [file.id, file]));
-    if (!result.contentBase64 || files.size !== workspace.files.length || result.files.length !== files.size) {
+function validarCopia(areaDeTrabalho, resultado, alteracoes) {
+    const arquivos = new Map(resultado.files?.map(arquivo => [arquivo.id, arquivo]));
+
+    if (
+        !resultado.contentBase64 ||
+        arquivos.size !== areaDeTrabalho.files.length ||
+        resultado.files.length !== arquivos.size
+    ) {
         throw Error('A cópia retornada está incompleta.');
     }
-    for (const original of workspace.files) {
-        const file = files.get(original.id);
-        if (!file || file.name !== original.name || file.encoding !== original.encoding) {
+
+    for (const original of areaDeTrabalho.files) {
+        const arquivo = arquivos.get(original.id);
+        if (!arquivo || arquivo.name !== original.name || arquivo.encoding !== original.encoding) {
             throw Error('Os arquivos da cópia divergem da seleção.');
         }
-        const edits = changes.filter(change => change.fieldId.startsWith(file.id + ':'));
-        if (!edits.length) {
-            if (file.contentBase64 !== original.contentBase64) throw Error('Alteração fora da prévia.');
+
+        const edicoes = alteracoes.filter(alteracao => alteracao.fieldId.startsWith(arquivo.id + ':'));
+
+        if (!edicoes.length) {
+            if (arquivo.contentBase64 !== original.contentBase64) {
+                throw Error('Alteração fora da prévia.');
+            }
+
             continue;
         }
-        const read = source => JSON.parse(decodeArtifact(source).replace(/^\uFEFF/, ''), (key, value, context) =>
-            typeof value === 'number' && !Number.isSafeInteger(value) && context?.source
-                ? {numericLiteral: context.source} : value);
-        const json = read(file);
-        const expected = read(original);
-        for (const edit of edits) {
-            const numeric = edit.field.type === 'number';
-            if (numeric && !Number.isSafeInteger(Number(edit.value))) {
-                expected[edit.field.name] = {numericLiteral: edit.value};
+
+        // IDs de 64 bits podem perder precisão como Number. Compare o literal original quando disponível.
+        const ler = origem =>
+            JSON.parse(decodificarArtefato(origem).replace(/^\uFEFF/, ''), (chave, valor, contexto) =>
+                typeof valor === 'number' && !Number.isSafeInteger(valor) && contexto?.source
+                    ? { numericLiteral: contexto.source }
+                    : valor
+            );
+        const json = ler(arquivo);
+        const esperado = ler(original);
+
+        for (const edicao of edicoes) {
+            const isNumerico = edicao.field.type === 'number';
+
+            if (isNumerico && !Number.isSafeInteger(Number(edicao.value))) {
+                esperado[edicao.field.name] = { numericLiteral: edicao.value };
             } else {
-                expected[edit.field.name] = numeric ? Number(edit.value) : edit.value;
+                esperado[edicao.field.name] = isNumerico ? Number(edicao.value) : edicao.value;
             }
         }
-        if (JSON.stringify(expected) !== JSON.stringify(json)) throw Error('O resultado diverge da prévia.');
+
+        if (JSON.stringify(esperado) !== JSON.stringify(json)) {
+            throw Error('O resultado diverge da prévia.');
+        }
     }
 }
+
+export {
+    hasParDeReferencias as hasReferencePair,
+    diagnosticarReferenciasHdi as diagnoseHdi,
+    planejarReferencias as planReferences,
+    validarCopia as validateCopy
+};

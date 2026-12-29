@@ -11,103 +11,111 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.policy;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.obterPolitica;
 
 /** Walks contract fields and applies literal JSON patches. */
 final class JsonSanitizer {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    JsonSanitizer(Catalog catalog) {
-        this.catalog = catalog;
+    JsonSanitizer(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
-    String sanitize(String text, String contract, SanitizationContext ctx, int index) throws Exception {
-        if (contract == null) {
+    String sanitizar(String texto, String contrato, SanitizationContext contexto, int indice) throws Exception {
+        if (contrato == null) {
             throw new IllegalArgumentException("Contrato JSON obrigatorio");
         }
-        var mapper = Catalog.JSON.copy()
+
+        var mapeador = Catalog.JSON.copy()
                 .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                 .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                 .enable(DeserializationFeature.USE_BIG_INTEGER_FOR_INTS);
-        JsonNode root = mapper.readTree(text.startsWith("\uFEFF") ? text.substring(1) : text);
-        if (root == null || !root.isObject()) {
+        JsonNode raiz = mapeador.readTree(texto.startsWith("\uFEFF") ? texto.substring(1) : texto);
+        if (raiz == null || !raiz.isObject()) {
             throw new IllegalArgumentException("JSON deve ser um objeto");
         }
-        walkJson((ObjectNode) root, contract, ctx, index, "");
-        return ctx.finishJson(text, root);
+        percorrerJson((ObjectNode) raiz, contrato, contexto, indice, "");
+        return contexto.finalizarJson(texto, raiz);
     }
 
-    private void walkJson(ObjectNode object, String contract, SanitizationContext ctx, int index, String path) {
-        Map<String, JsonNode> fields = new HashMap<>();
-        catalog.fields(contract).forEach(f -> fields.put(f.path("name").asText(), f));
+    private void percorrerJson(ObjectNode objeto, String contrato, SanitizationContext contexto, int indice,
+            String caminho) {
+        Map<String, JsonNode> campos = new HashMap<>();
+        catalogoDeContratos.fields(contrato).forEach(campoCatalogo -> campos.put(campoCatalogo.path("name").asText(),
+                campoCatalogo));
         // Generator and the API define these two typed child contracts on PropostaRequest.
-        if (contract.equals("PropostaRequest")) {
-            for (String collection : List.of("ListaParcelas", "ListaCoberturas")) {
-                fields.put(collection, Catalog.JSON.createObjectNode().put("name", collection));
+        if (contrato.equals("PropostaRequest")) {
+            for (String colecao : List.of("ListaParcelas", "ListaCoberturas")) {
+                campos.put(colecao, Catalog.JSON.createObjectNode().put("name", colecao));
             }
         }
-        for (var it = object.fields(); it.hasNext();) {
-            var entry = it.next();
-            String name = entry.getKey();
-            String configured = ctx.rules.jsonAction(ctx.project, contract, name);
-            JsonNode field = fields.get(name);
-            if (configured != null && entry.getValue().isContainerNode()) {
+
+        for (var itemDoMapa = objeto.fields(); itemDoMapa.hasNext();) {
+            var entrada = itemDoMapa.next();
+            String nome = entrada.getKey();
+            String configurado = contexto.regrasSensiveis.jsonAction(contexto.projetoAtual, contrato, nome);
+            JsonNode campo = campos.get(nome);
+            if (configurado != null && entrada.getValue().isContainerNode()) {
                 throw new IllegalArgumentException("Regra de campo sensivel exige valor simples");
             }
-            if (field == null && configured != null) {
-                field = Catalog.JSON.createObjectNode().put("name", name);
+            if (campo == null && configurado != null) {
+                campo = Catalog.JSON.createObjectNode().put("name", nome);
             }
-            if (field == null) {
+            if (campo == null) {
                 throw new IllegalArgumentException("JSON contem campo fora do contrato; revise antes de sanitizar");
             }
-            String target = path + name;
-            JsonNode v = entry.getValue();
-            if (v.isArray()) {
-                String nested = switch (name) {
+
+            String alvo = caminho + nome;
+            JsonNode noJson = entrada.getValue();
+            if (noJson.isArray()) {
+                String aninhado = switch (nome) {
                     case "ListaParcelas" -> "PropostaParcelaRequest";
                     case "ListaCoberturas" -> "PropostaCoberturaRequest";
                     default -> null;
                 };
-                if (nested == null && !v.isEmpty()) {
+                if (aninhado == null && !noJson.isEmpty()) {
                     throw new IllegalArgumentException("Colecao sem politica de sanitizacao");
                 }
-                if (nested != null) {
-                    for (int j = 0; j < v.size(); j++) {
-                        if (!v.get(j).isObject()) {
+                if (aninhado != null) {
+                    for (int indiceInterno = 0; indiceInterno < noJson.size(); indiceInterno++) {
+                        if (!noJson.get(indiceInterno).isObject()) {
                             throw new IllegalArgumentException("Item de colecao invalido");
                         }
-                        walkJson((ObjectNode) v.get(j), nested, ctx, index, target + "[" + j + "].");
+                        percorrerJson((ObjectNode) noJson.get(indiceInterno), aninhado, contexto, indice, alvo + "["
+                                + indiceInterno + "].");
                     }
                 }
                 continue;
             }
-            if (v.isObject()) {
+            if (noJson.isObject()) {
                 throw new IllegalArgumentException("Objeto sem politica de sanitizacao");
             }
-            String action = Objects.requireNonNullElse(configured, policy(name));
+
+            String acao = Objects.requireNonNullElse(configurado, obterPolitica(nome));
             // The Java DTO explicitly declares TelefoneContato22 as Long, unlike textual phones.
-            if (contract.equals("PropostaRequest") && name.equals("TelefoneContato22")
-                    && field.path("type").asText().equals("Long") && v.isIntegralNumber() && v.canConvertToLong()
-                    && v.longValue() >= 0) {
-                String replacement = ctx.applyRule(name, v.asText(), 0, index, target, action, configured);
-                if (!replacement.matches("[0-9]{1,18}")) {
+            if (contrato.equals("PropostaRequest") && nome.equals("TelefoneContato22")
+                    && campo.path("type").asText().equals("Long") && noJson.isIntegralNumber() && noJson.canConvertToLong()
+                    && noJson.longValue() >= 0) {
+                String substituicao = contexto.aplicarRegra(nome, noJson.asText(), 0, indice, alvo, acao, configurado);
+                if (!substituicao.matches("[0-9]{1,18}")) {
                     throw new IllegalArgumentException("Telefone numerico fora do contrato");
                 }
-                object.put(name, Long.parseLong(replacement));
+                objeto.put(nome, Long.parseLong(substituicao));
                 continue;
             }
-            if (!v.isNull() && !v.isTextual() && !action.equals("PRESERVE")) {
+            if (!noJson.isNull() && !noJson.isTextual() && !acao.equals("PRESERVE")) {
                 throw new IllegalArgumentException("Campo pessoal exige texto para preservar zeros e formato");
             }
-            if (v.isNull()) {
-                ctx.note(index, target, action, "NULL_PRESERVED");
+            if (noJson.isNull()) {
+                contexto.registrarAlteracao(indice, alvo, acao, "NULL_PRESERVED");
                 continue;
             }
-            String value = ctx.applyRule(name, v.asText(), field.path("maxLength").asInt(0), index, target, action,
-                    configured);
-            if (!value.equals(v.asText())) {
-                object.put(name, value);
+
+            String valor = contexto.aplicarRegra(nome, noJson.asText(), campo.path("maxLength").asInt(0), indice, alvo, acao,
+                    configurado);
+            if (!valor.equals(noJson.asText())) {
+                objeto.put(nome, valor);
             }
         }
     }

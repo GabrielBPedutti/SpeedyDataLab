@@ -13,15 +13,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 public class SanitizationController {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public SanitizationController(Catalog catalog) {
-        this.catalog = catalog;
+    public SanitizationController(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
     @GetMapping("/sanitize/catalog")
     public Object sanitizationCatalog() {
-        return new Sanitizer(catalog).description();
+        return new Sanitizer(catalogoDeContratos).description();
     }
 
     @PostMapping("/sanitize")
@@ -30,7 +30,7 @@ public class SanitizationController {
     }
 
     public Sanitizer.Result sanitize(Sanitizer.Request request) {
-        return new Sanitizer(catalog).sanitize(request);
+        return new Sanitizer(catalogoDeContratos).sanitize(request);
     }
 
     @PostMapping("/sanitize/file/inspect")
@@ -39,7 +39,7 @@ public class SanitizationController {
     }
 
     public FileSanitization.Inspection inspectFile(FileSanitization.Request request) {
-        return new FileSanitization(catalog).inspect(request);
+        return new FileSanitization(catalogoDeContratos).inspect(request);
     }
 
     @PostMapping("/sanitize/file")
@@ -48,16 +48,17 @@ public class SanitizationController {
     }
 
     public MassaImporter.Result sanitizeFile(FileSanitization.Request request) {
-        return new FileSanitization(catalog).sanitize(request);
+        return new FileSanitization(catalogoDeContratos).sanitize(request);
     }
 
+    // A inspeção fornece as opções de contrato e codificação para a seleção por entrada.
     @PostMapping("/sanitize/zip/inspect")
     public ZipSanitizer.Inventory inspectZipUpload(@RequestBody String body) {
         return inspectZip(FileUploadJson.read(body, ZipSanitizer.InspectRequest.class));
     }
 
     public ZipSanitizer.Inventory inspectZip(ZipSanitizer.InspectRequest request) {
-        return new ZipSanitizer(catalog).inspect(request);
+        return new ZipSanitizer(catalogoDeContratos).inspect(request);
     }
 
     @PostMapping("/sanitize/zip")
@@ -66,6 +67,6 @@ public class SanitizationController {
     }
 
     public ZipSanitizer.Result sanitizeZip(ZipSanitizer.Request request) {
-        return new ZipSanitizer(catalog).sanitize(request);
+        return new ZipSanitizer(catalogoDeContratos).sanitize(request);
     }
 }

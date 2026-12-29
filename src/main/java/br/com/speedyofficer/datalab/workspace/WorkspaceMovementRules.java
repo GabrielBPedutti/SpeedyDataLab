@@ -10,27 +10,31 @@ final class WorkspaceMovementRules {
     private WorkspaceMovementRules() {
     }
 
-    static String value(Map<String, String> fields, String... keys) {
-        for (String key : keys) {
-            for (var e : fields.entrySet()) {
-                if (WorkspaceFieldPresentation.normal(e.getKey()).equals(key) && e.getValue() != null
-                        && !e.getValue().isBlank()) {
-                    return e.getValue();
+    static String obterValor(Map<String, String> campos, String... chaves) {
+        for (String chave : chaves) {
+            for (var itemDoMapa : campos.entrySet()) {
+                if (WorkspaceFieldPresentation.normalizarNomeDoCampo(itemDoMapa.getKey()).equals(chave)
+                        && itemDoMapa.getValue() != null
+                        && !itemDoMapa.getValue().isBlank()) {
+                    return itemDoMapa.getValue();
                 }
             }
         }
-        for (String key : keys) {
-            for (var e : fields.entrySet()) {
-                if (WorkspaceFieldPresentation.normal(e.getKey()).startsWith(key) && e.getValue() != null
-                        && !e.getValue().isBlank()) {
-                    return e.getValue();
+
+        for (String chave : chaves) {
+            for (var itemDoMapa : campos.entrySet()) {
+                if (WorkspaceFieldPresentation.normalizarNomeDoCampo(itemDoMapa.getKey()).startsWith(chave)
+                        && itemDoMapa.getValue() != null
+                        && !itemDoMapa.getValue().isBlank()) {
+                    return itemDoMapa.getValue();
                 }
             }
         }
+
         return "";
     }
 
-    static String batch(String product, String layout, String record, Map<String, String> fields) {
+    static String identificarMovimentoBatch(String produto, String layout, String registro, Map<String, String> campos) {
         if (RenewalDetails.supports(layout) || RenewalDetails.automatic(layout)) {
             return "RENOVACAO";
         }
@@ -44,7 +48,7 @@ final class WorkspaceMovementRules {
             return "RECUSA";
         }
         if (layout.endsWith("ParcelaComissao")) {
-            return record.equals("05") ? "COMISSAO" : record.equals("15") ? "PARCELA" : "ARQUIVO";
+            return registro.equals("05") ? "COMISSAO" : registro.equals("15") ? "PARCELA" : "ARQUIVO";
         }
         if (layout.endsWith("Parcela") || layout.equals("hdi-baixa-parcelas-1589")) {
             return "PARCELA";
@@ -52,10 +56,11 @@ final class WorkspaceMovementRules {
         if (layout.endsWith("Comissao") || layout.equals("hdi-comissao-1589")) {
             return "COMISSAO";
         }
-        String code = value(fields, product.equals("ACAllianz") ? "codigooperacaoorigem" : "codigodotipodecontrato",
+
+        String codigo = obterValor(campos, produto.equals("ACAllianz") ? "codigooperacaoorigem" : "codigodotipodecontrato",
                 "tipocontrato").trim().replaceFirst("^0+(?!$)", "");
-        if (product.equals("ACAllianz")) {
-            return switch (code) {
+        if (produto.equals("ACAllianz")) {
+            return switch (codigo) {
                 case "1" -> "EMISSAO";
                 case "9", "10", "11" -> "ENDOSSO";
                 case "12" -> "CANCELAMENTO";
@@ -63,7 +68,8 @@ final class WorkspaceMovementRules {
                 default -> "ARQUIVO";
             };
         }
-        return switch (code) {
+
+        return switch (codigo) {
             case "1" -> "EMISSAO";
             case "2" -> "RENOVACAO";
             case "3", "6" -> "ENDOSSO";

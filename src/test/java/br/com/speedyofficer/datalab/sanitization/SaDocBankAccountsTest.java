@@ -15,54 +15,59 @@ class SaDocBankAccountsTest {
 
     final Catalog catalog = new Catalog();
 
-    String source(boolean valid, String bank) {
-        var spec = new ScenarioSpec("SA", "XML", "RCF", List.of("EMISSAO"), 1589, LocalDate.of(2026, 10, 5), false,
+    String source(boolean valido, String banco) {
+        var especificacao = new ScenarioSpec("SA", "XML", "RCF", List.of("EMISSAO"), 1589, LocalDate.of(2026, 10,
+                5), false,
                 Map.of(), Map.of(), List.of());
-        var artifact = new Generator(catalog).generate(spec)
+        var artefatoGerado = new Generator(catalog).generate(especificacao)
                 .artifacts()
                 .stream()
-                .filter(a -> a.format().equals("BATCH"))
+                .filter(artefato -> artefato.format().equals("BATCH"))
                 .findFirst()
                 .orElseThrow();
-        String text = new String(Base64.getDecoder().decode(artifact.contentBase64()), StandardCharsets.UTF_8);
-        String body = "12345678", dv = BankAccounts.dv033("0123", body);
-        if (!valid) {
+        String texto = new String(Base64.getDecoder().decode(artefatoGerado.contentBase64()), StandardCharsets.UTF_8);
+        String corpo = "12345678", dv = BankAccounts.dv033("0123", corpo);
+        if (!valido) {
             dv = String.valueOf((Integer.parseInt(dv) + 1) % 10);
         }
-        var out = new StringBuilder();
-        for (String line : text.split("\r\n")) {
-            if (line.startsWith("CT")) {
-                var chars = line.toCharArray();
-                bank.getChars(0, 3, chars, 270);
-                "00123".getChars(0, 5, chars, 273);
-                String account = body + dv + " ".repeat(6);
-                account.getChars(0, 15, chars, 534);
-                line = new String(chars);
+
+        var textoMontado = new StringBuilder();
+        for (String linha : texto.split("\r\n")) {
+            if (linha.startsWith("CT")) {
+                var caracteres = linha.toCharArray();
+                banco.getChars(0, 3, caracteres, 270);
+                "00123".getChars(0, 5, caracteres, 273);
+                String conta = corpo + dv + " ".repeat(6);
+                conta.getChars(0, 15, caracteres, 534);
+                linha = new String(caracteres);
             }
-            out.append(line).append("\r\n");
+            textoMontado.append(linha).append("\r\n");
         }
-        return out.toString();
+
+        return textoMontado.toString();
     }
 
-    String sanitize(String source) {
-        var input = new Sanitizer.Input("BATCH", null, "SA-TProcessamentoTipado1589Apolice", "UTF-8",
-                Base64.getEncoder().encodeToString(source.getBytes(StandardCharsets.UTF_8)));
-        var result = new Sanitizer(catalog).sanitize(new Sanitizer.Request(List.of(input), List.of()));
-        return new String(Base64.getDecoder().decode(result.files().get(0).contentBase64()), StandardCharsets.UTF_8);
+    String sanitize(String origem) {
+        var entrada = new Sanitizer.Input("BATCH", null, "SA-TProcessamentoTipado1589Apolice", "UTF-8",
+                Base64.getEncoder().encodeToString(origem.getBytes(StandardCharsets.UTF_8)));
+        var resultado = new Sanitizer(catalog).sanitize(new Sanitizer.Request(List.of(entrada), List.of()));
+        return new String(Base64.getDecoder().decode(resultado.files().get(0).contentBase64()), StandardCharsets.UTF_8);
     }
 
     @Test
     void validAndInvalidDvStatusRemainWhileAccountChanges() {
-        for (boolean valid : List.of(true, false)) {
-            String before = source(valid, "033"), after = sanitize(before);
-            String first = before.lines().filter(l -> l.startsWith("CT")).findFirst().orElseThrow(),
-                    second = after.lines().filter(l -> l.startsWith("CT")).findFirst().orElseThrow();
-            String old = first.substring(534, 549).strip(), next = second.substring(534, 549).strip();
-            assertNotEquals(old, next);
-            assertEquals(old.length(), next.length());
-            assertEquals(first.substring(270, 278), second.substring(270, 278));
-            assertEquals(valid, BankAccounts.dv033("0123", next.substring(0, next.length() - 1))
-                    .equals(next.substring(next.length() - 1)));
+        for (boolean valido : List.of(true, false)) {
+            String antes = source(valido, "033"), depois = sanitize(antes);
+            String primeiro = antes.lines().filter(linhaRegistro -> linhaRegistro.startsWith("CT")).findFirst()
+                    .orElseThrow(),
+                    segundo = depois.lines().filter(linhaRegistro -> linhaRegistro.startsWith("CT")).findFirst()
+                            .orElseThrow();
+            String anterior = primeiro.substring(534, 549).strip(), proximo = segundo.substring(534, 549).strip();
+            assertNotEquals(anterior, proximo);
+            assertEquals(anterior.length(), proximo.length());
+            assertEquals(primeiro.substring(270, 278), segundo.substring(270, 278));
+            assertEquals(valido, BankAccounts.dv033("0123", proximo.substring(0, proximo.length() - 1))
+                    .equals(proximo.substring(proximo.length() - 1)));
         }
     }
 
@@ -73,11 +78,11 @@ class SaDocBankAccountsTest {
 
     @Test
     void unsupportedAgencyWidthRemainsBlocked() {
-        String source = source(true, "033");
-        var account = new BankAccounts();
-        String changed = source.lines()
-                .map(line -> line.startsWith("CT") ? line.substring(0, 273) + "12345" + line.substring(278) : line)
-                .reduce("", (a, b) -> a + b + "\r\n");
-        assertThrows(IllegalArgumentException.class, () -> account.collectCtAccounts(changed));
+        String origem = source(true, "033");
+        var conta = new BankAccounts();
+        String alterado = origem.lines()
+                .map(linha -> linha.startsWith("CT") ? linha.substring(0, 273) + "12345" + linha.substring(278) : linha)
+                .reduce("", (primeiroValor, segundoValor) -> primeiroValor + segundoValor + "\r\n");
+        assertThrows(IllegalArgumentException.class, () -> conta.collectCtAccounts(alterado));
     }
 }

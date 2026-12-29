@@ -21,15 +21,15 @@ class HdiReferenceExportTest {
 
     @Test
     void editsBothJsonRequestsAndPreservesSoapInFullWorkspaceExport() {
-        var catalog = new Catalog();
-        var service = new MassaWorkspace(catalog);
-        String quote = "\uFEFF{\r\n"
+        var catalogo = new Catalog();
+        var servico = new MassaWorkspace(catalogo);
+        String delimitador = "\uFEFF{\r\n"
                 + "  \"nomeSeguradora\":\"HDI\", \"CodigoSeguradora\":46,\r\n"
                 + "  \"PostBackUrl\":\"https://example.invalid/cotacao\",\r\n"
                 + "  \"NumeroCalculo\" : 120001, \"NumeroCotacaoAutocompara\":\"grupo-cotacao\",\r\n"
                 + "  \"DanosMateriais\":1.000e5\r\n"
                 + "}\r\n";
-        String proposal = "{\r\n"
+        String proposta = "{\r\n"
                 + "  \"CodigoSeguradora\":\"0046\", \"TipoContrato05\":\"01\",\r\n"
                 + "  \"ListaCoberturas\": [], \"NumeroCPFCGC10\":\"52998224725\",\r\n"
                 + "  \"NumeroCalculoAutocompara21\":220002,\r\n"
@@ -41,79 +41,82 @@ class HdiReferenceExportTest {
                 + "  <NumCotacaoExterno>330003</NumCotacaoExterno>\r\n"
                 + "  <NumeroDocumento>440004</NumeroDocumento>\r\n"
                 + "</Documento></dsSaida></CalcularCotacaoSantanderResponse></Body></Envelope>\r\n";
-        var inputs = List.of(input("cotacao/requisicao.json", quote), input("proposta/requisicao.json", proposal),
-                input("cotacao/calculo.xml", soap));
-        var contracts = List.of("ACHDI-CotacaoRequest", "AC-PropostaRequest",
+        var entradas = List.of(montarEntrada("cotacao/requisicao.json", delimitador),
+                montarEntrada("proposta/requisicao.json", proposta),
+                montarEntrada("cotacao/calculo.xml", soap));
+        var contratos = List.of("ACHDI-CotacaoRequest", "AC-PropostaRequest",
                 "ACHDI-SOAP-CalcularCotacaoSantanderResponse");
-        var choices = List.of(
-                new ZipSanitizer.Choice(1, "JSON", "UTF-8", contracts.get(0), null, false),
-                new ZipSanitizer.Choice(2, "JSON", "UTF-8", contracts.get(1), null, false),
-                new ZipSanitizer.Choice(3, "XML", "UTF-8", contracts.get(2), null, false));
+        var escolhas = List.of(
+                new ZipSanitizer.Choice(1, "JSON", "UTF-8", contratos.get(0), null, false),
+                new ZipSanitizer.Choice(2, "JSON", "UTF-8", contratos.get(1), null, false),
+                new ZipSanitizer.Choice(3, "XML", "UTF-8", contratos.get(2), null, false));
 
-        var workspace = service.load(new ScenarioImport.Request(inputs, null, null, null, null, null,
-                false, true, choices));
-        assertEquals(catalog.hash(), workspace.catalogHash());
-        assertEquals(3, workspace.files().size());
-        assertTrue(workspace.cases().size() > 1);
-        assertTrue(workspace.cases().stream().allMatch(c -> "ACHDI".equals(c.product())));
-        assertArrayEquals(quote.getBytes(StandardCharsets.UTF_8), bytes(workspace.files().get(0)));
-        assertArrayEquals(soap.getBytes(StandardCharsets.UTF_8), bytes(workspace.files().get(2)));
+        var massa = servico.load(new ScenarioImport.Request(entradas, null, null, null, null, null,
+                false, true, escolhas));
+        assertEquals(catalogo.hash(), massa.catalogHash());
+        assertEquals(3, massa.files().size());
+        assertTrue(massa.cases().size() > 1);
+        assertTrue(massa.cases().stream().allMatch(caso -> "ACHDI".equals(caso.product())));
+        assertArrayEquals(delimitador.getBytes(StandardCharsets.UTF_8), obterBytes(massa.files().get(0)));
+        assertArrayEquals(soap.getBytes(StandardCharsets.UTF_8), obterBytes(massa.files().get(2)));
 
-        var edits = List.of(
-                edit(workspace, "arquivo-1", "NumeroCalculo", "120001", "510005"),
-                edit(workspace, "arquivo-1", "NumeroCotacaoAutocompara", "grupo-cotacao", "grupo-ficticio"),
-                edit(workspace, "arquivo-2", "NumeroCalculoAutocompara21", "220002", "510005"),
-                edit(workspace, "arquivo-2", "NumeroCotacaoAutocompara21", "grupo-proposta", "grupo-ficticio"),
-                edit(workspace, "arquivo-2", "NumeroProposta05", "001234567890", "009876543210"));
-        var exported = service.export(new MassaWorkspace.ExportRequest(workspace, null, edits));
+        var edicoes = List.of(
+                montarEdicao(massa, "arquivo-1", "NumeroCalculo", "120001", "510005"),
+                montarEdicao(massa, "arquivo-1", "NumeroCotacaoAutocompara", "grupo-cotacao", "grupo-ficticio"),
+                montarEdicao(massa, "arquivo-2", "NumeroCalculoAutocompara21", "220002", "510005"),
+                montarEdicao(massa, "arquivo-2", "NumeroCotacaoAutocompara21", "grupo-proposta", "grupo-ficticio"),
+                montarEdicao(massa, "arquivo-2", "NumeroProposta05", "001234567890", "009876543210"));
+        var exportado = servico.export(new MassaWorkspace.ExportRequest(massa, null, edicoes));
 
-        assertEquals("massa.zip", exported.name());
-        assertTrue(exported.warnings().isEmpty());
-        assertEquals(3, exported.files().size());
-        Map<String, byte[]> zip = ZipSanitizer.readEntries(exported.contentBase64());
-        assertEquals(inputs.stream().map(MassaImporter.FileInput::name).toList(), List.copyOf(zip.keySet()));
+        assertEquals("massa.zip", exportado.name());
+        assertTrue(exportado.warnings().isEmpty());
+        assertEquals(3, exportado.files().size());
+        Map<String, byte[]> zip = ZipSanitizer.readEntries(exportado.contentBase64());
+        assertEquals(entradas.stream().map(MassaImporter.FileInput::name).toList(), List.copyOf(zip.keySet()));
 
         // A carga já sanitizou o documento obrigatório. A exportação parte desses bytes.
-        String loadedProposal = new String(bytes(workspace.files().get(1)), StandardCharsets.UTF_8);
-        List<String> expected = List.of(
-                quote.replace("120001", "510005").replace("grupo-cotacao", "grupo-ficticio"),
-                loadedProposal.replace("220002", "510005").replace("grupo-proposta", "grupo-ficticio")
+        String propostaCarregada = new String(obterBytes(massa.files().get(1)), StandardCharsets.UTF_8);
+        List<String> esperado = List.of(
+                delimitador.replace("120001", "510005").replace("grupo-cotacao", "grupo-ficticio"),
+                propostaCarregada.replace("220002", "510005").replace("grupo-proposta", "grupo-ficticio")
                         .replace("001234567890", "009876543210"),
                 soap);
-        for (int i = 0; i < expected.size(); i++) {
-            var file = exported.files().get(i);
-            byte[] expectedBytes = expected.get(i).getBytes(StandardCharsets.UTF_8);
-            assertEquals("arquivo-" + (i + 1), file.id());
-            assertEquals(inputs.get(i).name(), file.name());
-            assertEquals(i == 2 ? "XML" : "JSON", file.format());
-            assertEquals("UTF-8", file.encoding());
-            assertEquals(contracts.get(i), file.contract());
-            assertNull(file.layout());
-            assertArrayEquals(expectedBytes, bytes(file), file.name());
-            assertArrayEquals(expectedBytes, zip.get(file.name()), file.name());
+        for (int indice = 0; indice < esperado.size(); indice++) {
+            var arquivo = exportado.files().get(indice);
+            byte[] bytesEsperados = esperado.get(indice).getBytes(StandardCharsets.UTF_8);
+            assertEquals("arquivo-" + (indice + 1), arquivo.id());
+            assertEquals(entradas.get(indice).name(), arquivo.name());
+            assertEquals(indice == 2 ? "XML" : "JSON", arquivo.format());
+            assertEquals("UTF-8", arquivo.encoding());
+            assertEquals(contratos.get(indice), arquivo.contract());
+            assertNull(arquivo.layout());
+            assertArrayEquals(bytesEsperados, obterBytes(arquivo), arquivo.name());
+            assertArrayEquals(bytesEsperados, zip.get(arquivo.name()), arquivo.name());
         }
     }
 
-    private static MassaWorkspace.Edit edit(MassaWorkspace.Workspace workspace, String fileId, String name,
-            String original, String replacement) {
-        String pointer = "/" + name;
-        String id = fileId + ":" + pointer;
-        var field = workspace.cases().stream().flatMap(c -> c.movements().stream())
-                .flatMap(m -> m.groups().stream()).flatMap(g -> g.fields().stream())
-                .filter(f -> id.equals(f.id())).findFirst().orElseThrow(() -> new AssertionError(id));
-        assertEquals(pointer, field.path());
-        assertEquals(name, field.name());
-        assertEquals(original, field.value());
-        assertTrue(field.editable(), id);
-        assertEquals(1, field.fileCount());
-        return new MassaWorkspace.Edit(field.id(), replacement);
+    private static MassaWorkspace.Edit montarEdicao(MassaWorkspace.Workspace massa, String identificadorArquivo,
+            String nome,
+            String original, String substituicao) {
+        String ponteiro = "/" + nome;
+        String identificador = identificadorArquivo + ":" + ponteiro;
+        var campoSelecionado = massa.cases().stream().flatMap(caso -> caso.movements().stream())
+                .flatMap(movimento -> movimento.groups().stream()).flatMap(grupo -> grupo.fields().stream())
+                .filter(campo -> identificador.equals(campo.id())).findFirst().orElseThrow(() ->
+                    new AssertionError(identificador));
+        assertEquals(ponteiro, campoSelecionado.path());
+        assertEquals(nome, campoSelecionado.name());
+        assertEquals(original, campoSelecionado.value());
+        assertTrue(campoSelecionado.editable(), identificador);
+        assertEquals(1, campoSelecionado.fileCount());
+        return new MassaWorkspace.Edit(campoSelecionado.id(), substituicao);
     }
 
-    private static MassaImporter.FileInput input(String name, String text) {
-        return new MassaImporter.FileInput(name, Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
+    private static MassaImporter.FileInput montarEntrada(String nome, String texto) {
+        return new MassaImporter.FileInput(nome, Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private static byte[] bytes(MassaWorkspace.File file) {
-        return Base64.getDecoder().decode(file.contentBase64());
+    private static byte[] obterBytes(MassaWorkspace.File arquivo) {
+        return Base64.getDecoder().decode(arquivo.contentBase64());
     }
 }

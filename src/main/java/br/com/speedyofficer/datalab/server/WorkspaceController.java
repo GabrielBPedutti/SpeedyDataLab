@@ -12,30 +12,31 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 public class WorkspaceController {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public WorkspaceController(Catalog catalog) {
-        this.catalog = catalog;
+    public WorkspaceController(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
     @PostMapping("/generation/workspace")
     public MassaWorkspace.Workspace workspaceUpload(@RequestBody String body) {
-        return new MassaWorkspace(catalog).load(FileUploadJson.read(body, ScenarioImport.Request.class));
+        return new MassaWorkspace(catalogoDeContratos).load(FileUploadJson.read(body, ScenarioImport.Request.class));
     }
 
     @PostMapping("/generation/workspace/zip-review")
     public MassaWorkspace.ZipReview workspaceZipReviewUpload(@RequestBody String body) {
-        return new MassaWorkspace(catalog).reviewZip(FileUploadJson.read(body, ZipSanitizer.Request.class));
+        return new MassaWorkspace(catalogoDeContratos).reviewZip(FileUploadJson.read(body, ZipSanitizer.Request.class));
     }
 
     @PostMapping("/generation/workspace/export")
     public MassaWorkspace.ExportResult workspaceExportUpload(@RequestBody String body) {
-        return new MassaWorkspace(catalog).export(FileUploadJson.read(body, MassaWorkspace.ExportRequest.class));
+        return new MassaWorkspace(catalogoDeContratos).export(FileUploadJson.read(body,
+                MassaWorkspace.ExportRequest.class));
     }
 
     @PostMapping("/generation/workspace/context")
     public MassaWorkspace.Workspace workspaceContextUpload(@RequestBody String body) {
-        var request = FileUploadJson.read(body, MassaWorkspace.ContextRequest.class);
-        return new MassaWorkspace(catalog).resolveContext(request.workspace(), request.product());
+        var requisicao = FileUploadJson.read(body, MassaWorkspace.ContextRequest.class);
+        return new MassaWorkspace(catalogoDeContratos).resolveContext(requisicao.workspace(), requisicao.product());
     }
 }

@@ -21,82 +21,87 @@ class HdiBatchRegressionTest {
         }
     }
 
-    private Field documentField(Catalog catalog, String code) {
-        for (var record : catalog.layout(LAYOUT).path("registros")) {
-            if (!code.equals(record.path("codigo").asText())) {
+    private Field localizarCampoDocumento(Catalog catalogo, String codigo) {
+        for (var registro : catalogo.layout(LAYOUT).path("registros")) {
+            if (!codigo.equals(registro.path("codigo").asText())) {
                 continue;
             }
-            for (var field : record.path("campos")) {
-                String name = field.path("nome").asText().toLowerCase(Locale.ROOT);
-                int start = field.path("inicio").asInt() - 1;
-                int end = field.path("fim").asInt();
-                if ((name.contains("cpf") || name.contains("cgc") || name.contains("cnpj"))
-                        && end - start >= CPF.length() && end - start <= 14) {
-                    return new Field(start, end);
+
+            for (var campo : registro.path("campos")) {
+                String nome = campo.path("nome").asText().toLowerCase(Locale.ROOT);
+                int inicio = campo.path("inicio").asInt() - 1;
+                int fim = campo.path("fim").asInt();
+                if ((nome.contains("cpf") || nome.contains("cgc") || nome.contains("cnpj"))
+                        && fim - inicio >= CPF.length() && fim - inicio <= 14) {
+                    return new Field(inicio, fim);
                 }
             }
         }
-        throw new AssertionError("Campo de documento ausente em " + code);
+        throw new AssertionError("Campo de documento ausente em " + codigo);
     }
 
-    private String withDocument(String line, Field field) {
-        String value = "0".repeat(field.width() - CPF.length()) + CPF;
-        return line.substring(0, field.start()) + value + line.substring(field.end());
+    private String preencherDocumento(String linha, Field campo) {
+        String valor = "0".repeat(campo.width() - CPF.length()) + CPF;
+        return linha.substring(0, campo.start()) + valor + linha.substring(campo.end());
     }
 
-    private String row(String code, int width) {
-        return code + " ".repeat(width - code.length());
+    private String montarLinha(String codigo, int largura) {
+        return codigo + " ".repeat(largura - codigo.length());
     }
 
-    private boolean validCpf(String value) {
-        if (!value.matches("[0-9]{11}") || value.chars().distinct().count() < 2) {
+    private boolean isValidoCpf(String valor) {
+        if (!valor.matches("[0-9]{11}") || valor.chars().distinct().count() < 2) {
             return false;
         }
-        for (int length = 9; length <= 10; length++) {
-            int sum = 0;
-            for (int i = 0; i < length; i++) {
-                sum += (value.charAt(i) - '0') * (length + 1 - i);
+
+        for (int comprimento = 9; comprimento <= 10; comprimento++) {
+            int soma = 0;
+            for (int indice = 0; indice < comprimento; indice++) {
+                soma += (valor.charAt(indice) - '0') * (comprimento + 1 - indice);
             }
-            int remainder = sum % 11;
-            int digit = remainder < 2 ? 0 : 11 - remainder;
-            if (value.charAt(length) - '0' != digit) {
+
+            int resto = soma % 11;
+            int digito = resto < 2 ? 0 : 11 - resto;
+            if (valor.charAt(comprimento) - '0' != digito) {
                 return false;
             }
         }
+
         return true;
     }
 
     @Test
     void repeatedCpfIsConsistentAndOnlyDocumentColumnsChange() {
-        Catalog catalog = new Catalog();
-        FileSanitization service = new FileSanitization(catalog);
-        Field cl = documentField(catalog, "CL");
-        Field ce = documentField(catalog, "CE");
-        String header = "HE" + " ".repeat(8) + "0000006572" + " ".repeat(47);
-        String client = withDocument(row("CL", 728), cl);
+        Catalog catalogo = new Catalog();
+        FileSanitization servico = new FileSanitization(catalogo);
+        Field campo = localizarCampoDocumento(catalogo, "CL");
+        Field campoCe = localizarCampoDocumento(catalogo, "CE");
+        String cabecalho = "HE" + " ".repeat(8) + "0000006572" + " ".repeat(47);
+        String cliente = preencherDocumento(montarLinha("CL", 728), campo);
 
-        for (int width : List.of(545, 546)) {
-            String proposal = withDocument("CE06572" + " ".repeat(width - 7), ce);
-            for (boolean finalTerminator : List.of(false, true)) {
-                String source = String.join("\r\n", header, client, proposal, row("C3", 104),
-                        row("IE", 244), row("ME", 99), row("TR", 24)) + (finalTerminator ? "\r\n" : "");
-                var request = new FileSanitization.Request("lote.txt",
-                        Base64.getEncoder().encodeToString(source.getBytes(ENCODING)), null, LAYOUT);
-                var file = service.sanitize(request).files().get(0);
-                String output = new String(Base64.getDecoder().decode(file.contentBase64()), ENCODING);
-                String[] lines = output.split("\r\n", -1);
-                String clientDocument = lines[1].substring(cl.start(), cl.end());
-                String proposalDocument = lines[2].substring(ce.start(), ce.end());
-                String newCpf = clientDocument.substring(clientDocument.length() - 11);
-                assertTrue(validCpf(newCpf));
-                assertNotEquals(CPF, newCpf);
-                assertEquals("0".repeat(cl.width() - 11) + newCpf, clientDocument);
-                assertEquals("0".repeat(ce.width() - 11) + newCpf, proposalDocument);
+        for (int largura : List.of(545, 546)) {
+            String proposta = preencherDocumento("CE06572" + " ".repeat(largura - 7), campoCe);
+            for (boolean terminadorFinal : List.of(false, true)) {
+                String origem = String.join("\r\n", cabecalho, cliente, proposta, montarLinha("C3", 104),
+                        montarLinha("IE", 244), montarLinha("ME", 99), montarLinha("TR", 24)) + (terminadorFinal
+                                ? "\r\n" : "");
+                var requisicao = new FileSanitization.Request("lote.txt",
+                        Base64.getEncoder().encodeToString(origem.getBytes(ENCODING)), null, LAYOUT);
+                var arquivo = servico.sanitize(requisicao).files().get(0);
+                String saida = new String(Base64.getDecoder().decode(arquivo.contentBase64()), ENCODING);
+                String[] linhas = saida.split("\r\n", -1);
+                String documentoCliente = linhas[1].substring(campo.start(), campo.end());
+                String documentoProposta = linhas[2].substring(campoCe.start(), campoCe.end());
+                String cpfNovo = documentoCliente.substring(documentoCliente.length() - 11);
+                assertTrue(isValidoCpf(cpfNovo));
+                assertNotEquals(CPF, cpfNovo);
+                assertEquals("0".repeat(campo.width() - 11) + cpfNovo, documentoCliente);
+                assertEquals("0".repeat(campoCe.width() - 11) + cpfNovo, documentoProposta);
 
                 // Both document columns contain the same CPF. All other bytes must remain literal.
-                String expected = source.replace(CPF, newCpf);
-                assertArrayEquals(expected.getBytes(ENCODING), Base64.getDecoder().decode(file.contentBase64()));
-                assertEquals(finalTerminator, output.endsWith("\r\n"));
+                String esperado = origem.replace(CPF, cpfNovo);
+                assertArrayEquals(esperado.getBytes(ENCODING), Base64.getDecoder().decode(arquivo.contentBase64()));
+                assertEquals(terminadorFinal, saida.endsWith("\r\n"));
             }
         }
     }

@@ -15,23 +15,25 @@ public class ZipFixture {
     public String zip(Map<String, byte[]> files) throws Exception {
         var bytes = new ByteArrayOutputStream();
         try (var zip = new ZipOutputStream(bytes)) {
-            for (var e : files.entrySet()) {
-                zip.putNextEntry(new ZipEntry(e.getKey()));
-                zip.write(e.getValue());
+            for (var itemDoMapa : files.entrySet()) {
+                zip.putNextEntry(new ZipEntry(itemDoMapa.getKey()));
+                zip.write(itemDoMapa.getValue());
                 zip.closeEntry();
             }
         }
+
         return Base64.getEncoder().encodeToString(bytes.toByteArray());
     }
 
     public Map<String, byte[]> unzip(String base64) throws Exception {
-        var out = new LinkedHashMap<String, byte[]>();
+        var saida = new LinkedHashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(base64)))) {
-            ZipEntry e;
-            while ((e = zip.getNextEntry()) != null) {
-                out.put(e.getName(), zip.readAllBytes());
+            ZipEntry entradaZip;
+            while ((entradaZip = zip.getNextEntry()) != null) {
+                saida.put(entradaZip.getName(), zip.readAllBytes());
             }
         }
-        return out;
+
+        return saida;
     }
 }

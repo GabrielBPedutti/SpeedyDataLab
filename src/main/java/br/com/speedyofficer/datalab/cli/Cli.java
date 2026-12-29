@@ -15,93 +15,97 @@ import static br.com.speedyofficer.datalab.model.Model.*;
 public final class Cli {
 
     public static void main(String[] args) throws Exception {
-        Catalog catalog = new Catalog();
-        BundleStore store = new BundleStore(Path.of("output"));
-        Generator generator = new Generator(catalog);
-        Validator validator = new Validator(catalog);
-        ExecutionEngine runner = new ExecutionEngine(store, Path.of("config/environments.json"));
+        Catalog catalogo = new Catalog();
+        BundleStore armazenamento = new BundleStore(Path.of("output"));
+        Generator gerador = new Generator(catalogo);
+        Validator validador = new Validator(catalogo);
+        ExecutionEngine executor = new ExecutionEngine(armazenamento, Path.of("config/environments.json"));
         if (args.length == 0) {
             throw new IllegalArgumentException(
                     "catalog | generate spec.json | validate manifest.json | run id ambiente [--dry-run] | fuzz campaign.json | replay id | reduce id");
         }
-        Object result;
+        Object resultado;
         switch (args[0]) {
             case "sanitize": {
                 if (args.length != 3) {
                     throw new IllegalArgumentException("sanitize request.json diretorio-saida");
                 }
-                var sanitized = new Sanitizer(catalog)
+
+                var sanitizado = new Sanitizer(catalogo)
                         .sanitize(Catalog.JSON.readValue(Path.of(args[1]).toFile(), Sanitizer.Request.class));
-                Path destination = Path.of(args[2]);
-                Files.createDirectories(destination);
-                for (var file : sanitized.files()) {
-                    Path output = destination.resolve(file.name());
-                    if (Files.exists(output)) {
+                Path destino = Path.of(args[2]);
+                Files.createDirectories(destino);
+
+                for (var arquivo : sanitizado.files()) {
+                    Path saida = destino.resolve(arquivo.name());
+                    if (Files.exists(saida)) {
                         throw new IllegalArgumentException("Arquivo de saida ja existe");
                     }
-                    Files.write(output, Base64.getDecoder().decode(file.contentBase64()),
+                    Files.write(saida, Base64.getDecoder().decode(arquivo.contentBase64()),
                             StandardOpenOption.CREATE_NEW);
                 }
-                Files.write(destination.resolve("report.json"), Catalog.JSON.writerWithDefaultPrettyPrinter()
-                        .writeValueAsBytes(Map.of("report", sanitized.report(), "warnings", sanitized.warnings())),
+                Files.write(destino.resolve("report.json"), Catalog.JSON.writerWithDefaultPrettyPrinter()
+                        .writeValueAsBytes(Map.of("report", sanitizado.report(), "warnings", sanitizado.warnings())),
                         StandardOpenOption.CREATE_NEW);
-                result = Map.of("files", sanitized.files().size(), "directory",
-                        destination.toAbsolutePath().toString());
+                resultado = Map.of("files", sanitizado.files().size(), "directory",
+                        destino.toAbsolutePath().toString());
                 break;
             }
             case "catalog":
-                result = catalog.inventory();
+                resultado = catalogo.inventory();
                 break;
             case "generate": {
-                ScenarioBundle b = generator
+                ScenarioBundle pacote = gerador
                         .generate(Catalog.JSON.readValue(Path.of(args[1]).toFile(), ScenarioSpec.class));
-                ValidationResult v = validator.validate(b, true);
-                if (!v.valid()) {
-                    throw new IllegalArgumentException("Base invalida: " + v.checks());
+                ValidationResult validacao = validador.validate(pacote, true);
+                if (!validacao.valid()) {
+                    throw new IllegalArgumentException("Base invalida: " + validacao.checks());
                 }
-                store.export(b);
-                result = b;
+                armazenamento.export(pacote);
+                resultado = pacote;
                 break;
             }
             case "validate": {
-                ValidationResult v = validator
+                ValidationResult validacao = validador
                         .validate(Catalog.JSON.readValue(Path.of(args[1]).toFile(), ScenarioBundle.class), false);
-                System.out.println(Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsString(v));
-                if (!v.valid()) {
+                System.out.println(Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsString(validacao));
+                if (!validacao.valid()) {
                     System.exit(2);
                 }
                 return;
             }
             case "run":
-                result = runner.run(store.load(args[1]), args[2], args.length > 3 && args[3].equals("--dry-run"));
+                resultado = executor.run(armazenamento.load(args[1]), args[2], args.length > 3
+                        && args[3].equals("--dry-run"));
                 break;
             case "replay": {
-                ScenarioBundle old = store.load(args[1]), next = generator.generate(old.spec());
-                if (!Arrays.equals(Catalog.JSON.writeValueAsBytes(next), Catalog.JSON.writeValueAsBytes(old))) {
+                ScenarioBundle anterior = armazenamento.load(args[1]), proximo = gerador.generate(anterior.spec());
+                if (!Arrays.equals(Catalog.JSON.writeValueAsBytes(proximo), Catalog.JSON.writeValueAsBytes(anterior))) {
                     throw new IllegalArgumentException("Replay divergiu; verificar catalogo");
                 }
-                result = Map.of("id", old.id(), "identical", true);
+                resultado = Map.of("id", anterior.id(), "identical", true);
                 break;
             }
             case "fuzz":
-                try (CampaignEngine engine = new CampaignEngine(catalog, store, runner)) {
-                    String id = engine.start(Catalog.JSON.readValue(Path.of(args[1]).toFile(), CampaignSpec.class));
-                    while (Set.of("QUEUED", "RUNNING").contains(engine.progress(id).status())) {
+                try (CampaignEngine motor = new CampaignEngine(catalogo, armazenamento, executor)) {
+                    String identificador = motor.start(Catalog.JSON.readValue(Path.of(args[1]).toFile(),
+                            CampaignSpec.class));
+                    while (Set.of("QUEUED", "RUNNING").contains(motor.progress(identificador).status())) {
                         Thread.sleep(200);
                     }
-                    result = engine.progress(id);
+                    resultado = motor.progress(identificador);
                 }
                 break;
             case "reduce":
-                try (CampaignEngine engine = new CampaignEngine(catalog, store, runner)) {
-                    ScenarioBundle b = store.load(args[1]);
-                    result = engine.reduce(b.spec(), candidate -> !validator.validate(candidate, false).valid());
-                    store.export((ScenarioBundle) result);
+                try (CampaignEngine motor = new CampaignEngine(catalogo, armazenamento, executor)) {
+                    ScenarioBundle pacote = armazenamento.load(args[1]);
+                    resultado = motor.reduce(pacote.spec(), candidato -> !validador.validate(candidato, false).valid());
+                    armazenamento.export((ScenarioBundle) resultado);
                 }
                 break;
             default:
                 throw new IllegalArgumentException("Comando desconhecido");
         }
-        System.out.println(Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsString(result));
+        System.out.println(Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsString(resultado));
     }
 }

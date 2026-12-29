@@ -28,54 +28,61 @@ class ImportedApiTest {
         var original = new Generator(catalog).generate(new ScenarioSpec("SA", "XML", "RCF", List.of("EMISSAO"), 1589,
                 LocalDate.of(2026, 10, 6), false, Map.of(), Map.of(), List.of(),
                 List.of(new MovementSpec("original", "EMISSAO", "XML", "RCF", null, Map.of(), Map.of(), List.of()))));
-        var doc = original.artifacts().stream().filter(a -> a.format().equals("BATCH")).findFirst().orElseThrow();
-        var charset = Charset.forName(doc.encoding());
-        String text = new String(Base64.getDecoder().decode(doc.contentBase64()), charset);
-        var record = catalog.layout("SA-TProcessamentoTipado1589Apolice").path("registros");
-        int from = 0, to = 0;
-        for (var r : record) {
-            if (r.path("codigo").asText().equals("CL")) {
-                for (var f : r.path("campos")) {
-                    if (f.path("nome").asText().equals("dataDeNascimentoDoClienteDDMMAAAA")) {
-                        from = f.path("inicio").asInt() - 1;
-                        to = f.path("fim").asInt();
+        var documento = original.artifacts().stream().filter(artefato -> artefato.format().equals("BATCH"))
+                .findFirst().orElseThrow();
+        var codificacao = Charset.forName(documento.encoding());
+        String texto = new String(Base64.getDecoder().decode(documento.contentBase64()), codificacao);
+        var registro = catalog.layout("SA-TProcessamentoTipado1589Apolice").path("registros");
+        int quantidadeOrigens = 0, quantidadeResultados = 0;
+
+        for (var registroCatalogo : registro) {
+            if (registroCatalogo.path("codigo").asText().equals("CL")) {
+                for (var campoCatalogo : registroCatalogo.path("campos")) {
+                    if (campoCatalogo.path("nome").asText().equals("dataDeNascimentoDoClienteDDMMAAAA")) {
+                        quantidadeOrigens = campoCatalogo.path("inicio").asInt() - 1;
+                        quantidadeResultados = campoCatalogo.path("fim").asInt();
                     }
                 }
             }
         }
-        assertEquals(8, to - from);
-        var lines = new ArrayList<>(text.lines().toList());
-        for (int i = 0; i < lines.size(); i++) {
-            if (lines.get(i).startsWith("CL")) {
-                String line = lines.get(i);
-                lines.set(i, line.substring(0, from) + "00000000" + line.substring(to));
+        assertEquals(8, quantidadeResultados - quantidadeOrigens);
+        var linhas = new ArrayList<>(texto.lines().toList());
+
+        for (int indice = 0; indice < linhas.size(); indice++) {
+            if (linhas.get(indice).startsWith("CL")) {
+                String linha = linhas.get(indice);
+                linhas.set(indice, linha.substring(0, quantidadeOrigens) + "00000000"
+                        + linha.substring(quantidadeResultados));
             }
         }
-        String bytes = Base64.getEncoder().encodeToString((String.join("\r\n", lines) + "\r\n").getBytes(charset));
-        var options = new LinkedHashMap<String, Object>();
-        options.put("__sourceOptions", Map.of());
-        options.put("__sourceArtifacts", List.of(Map.of("format", "BATCH", "encoding", doc.encoding(), "layout",
+
+        String bytes = Base64.getEncoder().encodeToString((String.join("\r\n", linhas) + "\r\n").getBytes(codificacao));
+        var opcoes = new LinkedHashMap<String, Object>();
+        opcoes.put("__sourceOptions", Map.of());
+        opcoes.put("__sourceArtifacts", List.of(Map.of("format", "BATCH", "encoding", documento.encoding(), "layout",
                 "SA-TProcessamentoTipado1589Apolice", "direction", "VOLTA", "contentBase64", bytes)));
-        var movement = new MovementSpec("legado", "EMISSAO", "XML", "RCF", null, options, Map.of(), List.of());
-        var spec = new ScenarioSpec("SA", "XML", "RCF", List.of("EMISSAO"), 1589, LocalDate.of(2026, 10, 6), false,
-                Map.of(), Map.of(), List.of(), List.of(movement));
-        var store = new BundleStore(root);
-        var api = new GenerationController(catalog, store, mock(ExecutionHistory.class));
-        var generated = api.generate(spec);
-        assertEquals(bytes, generated.artifacts().get(0).contentBase64());
-        assertFalse(new Validator(catalog).validate(generated, false).valid());
-        assertTrue(Files.exists(store.directory(generated.id()).resolve("validation.json")));
+        var movimento = new MovementSpec("legado", "EMISSAO", "XML", "RCF", null, opcoes, Map.of(), List.of());
+        var especificacao = new ScenarioSpec("SA", "XML", "RCF", List.of("EMISSAO"), 1589, LocalDate.of(2026, 10,
+                6), false,
+                Map.of(), Map.of(), List.of(), List.of(movimento));
+        var armazenamento = new BundleStore(root);
+        var controladorGeracao = new GenerationController(catalog, armazenamento, mock(ExecutionHistory.class));
+        var gerado = controladorGeracao.generate(especificacao);
+        assertEquals(bytes, gerado.artifacts().get(0).contentBase64());
+        assertFalse(new Validator(catalog).validate(gerado, false).valid());
+        assertTrue(Files.exists(armazenamento.directory(gerado.id()).resolve("validation.json")));
     }
 
     @Test
     void acceptsRawProposalXmlWithoutRequiringSoapEnvelope() {
-        var spec = new ScenarioSpec("SA", "XML", "RCF", List.of("EMISSAO"), 1589, LocalDate.of(2026, 10, 6), true,
+        var especificacao = new ScenarioSpec("SA", "XML", "RCF", List.of("EMISSAO"), 1589, LocalDate.of(2026, 10, 6), true,
                 Map.of(), Map.of(), List.of());
         String bytes = Base64.getEncoder().encodeToString("<xmlEntrada/>".getBytes(StandardCharsets.UTF_8));
-        var artifact = new Artifact("proposta.xml", "EMISSAO", "SOAP", "XML", "UTF-8",
+        var artefato = new Artifact("proposta.xml", "EMISSAO", "SOAP", "XML", "UTF-8",
                 Synthetic.hash(Base64.getDecoder().decode(bytes)), Synthetic.hash(Base64.getDecoder().decode(bytes)),
                 bytes, bytes, List.of());
-        var bundle = new ScenarioBundle("id", spec, Map.of(), List.of(), List.of(artifact), List.of(), catalog.hash());
-        assertTrue(new Validator(catalog).validate(bundle, false).valid());
+        var pacote = new ScenarioBundle("id", especificacao, Map.of(), List.of(), List.of(artefato), List.of(),
+                catalog.hash());
+        assertTrue(new Validator(catalog).validate(pacote, false).valid());
     }
 }

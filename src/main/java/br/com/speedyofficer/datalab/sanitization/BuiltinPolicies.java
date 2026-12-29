@@ -8,85 +8,94 @@ import java.io.IOException;
 /** Ordered field-name policies. Names supplied by callers are already canonical. */
 final class BuiltinPolicies {
 
-    private static final JsonNode RULES = load();
+    private static final JsonNode REGRAS_PADRAO = carregar();
 
     private BuiltinPolicies() {
     }
 
-    private static JsonNode load() {
-        try (var in = BuiltinPolicies.class.getResourceAsStream("/catalog/sensitive-defaults.json")) {
-            if (in == null) {
+    private static JsonNode carregar() {
+        try (var entrada = BuiltinPolicies.class.getResourceAsStream("/catalog/sensitive-defaults.json")) {
+            if (entrada == null) {
                 throw new IOException("Catalogo ausente");
             }
-            JsonNode rules = Catalog.JSON.readTree(in).path("rules");
-            if (!rules.isArray() || rules.isEmpty()) {
+
+            JsonNode regras = Catalog.JSON.readTree(entrada).path("rules");
+            if (!regras.isArray() || regras.isEmpty()) {
                 throw new IOException("Regras ausentes");
             }
-            return rules;
-        } catch (IOException e) {
-            throw new IllegalStateException("Politicas padrao indisponiveis", e);
+
+            return regras;
+        } catch (IOException excecao) {
+            throw new IllegalStateException("Politicas padrao indisponiveis", excecao);
         }
     }
 
-    static String action(String canonicalName) {
-        for (JsonNode rule : RULES) {
-            if (matches(rule.path("match"), canonicalName)) {
-                return rule.path("action").asText();
+    static String obterAcao(String nomeCanonico) {
+        for (JsonNode regra : REGRAS_PADRAO) {
+            if (corresponde(regra.path("match"), nomeCanonico)) {
+                return regra.path("action").asText();
             }
         }
+
         return "PRESERVE";
     }
 
-    private static boolean matches(JsonNode match, String name) {
-        if (match.has("any")) {
-            for (JsonNode child : match.path("any")) {
-                if (matches(child, name)) {
+    private static boolean corresponde(JsonNode correspondencia, String nome) {
+        if (correspondencia.has("any")) {
+            for (JsonNode filho : correspondencia.path("any")) {
+                if (corresponde(filho, nome)) {
                     return true;
                 }
             }
+
             return false;
         }
-        if (match.has("all")) {
-            for (JsonNode child : match.path("all")) {
-                if (!matches(child, name)) {
+        if (correspondencia.has("all")) {
+            for (JsonNode filho : correspondencia.path("all")) {
+                if (!corresponde(filho, nome)) {
                     return false;
                 }
             }
+
             return true;
         }
-        if (match.has("not")) {
-            return !matches(match.path("not"), name);
+        if (correspondencia.has("not")) {
+            return !corresponde(correspondencia.path("not"), nome);
         }
-        if (match.has("equals")) {
-            for (JsonNode value : match.path("equals")) {
-                if (name.equals(value.asText())) {
+        if (correspondencia.has("equals")) {
+            for (JsonNode valor : correspondencia.path("equals")) {
+                if (nome.equals(valor.asText())) {
                     return true;
                 }
             }
+
             return false;
         }
-        if (match.has("contains")) {
-            for (JsonNode value : match.path("contains")) {
-                if (name.contains(value.asText())) {
+        if (correspondencia.has("contains")) {
+            for (JsonNode valor : correspondencia.path("contains")) {
+                if (nome.contains(valor.asText())) {
                     return true;
                 }
             }
+
             return false;
         }
-        if (match.has("startsWith")) {
-            for (JsonNode value : match.path("startsWith")) {
-                if (name.startsWith(value.asText())) {
+        if (correspondencia.has("startsWith")) {
+            for (JsonNode valor : correspondencia.path("startsWith")) {
+                if (nome.startsWith(valor.asText())) {
                     return true;
                 }
             }
+
             return false;
         }
-        if (match.has("endsWith")) {
-            for (JsonNode value : match.path("endsWith")) {
-                if (name.endsWith(value.asText())) {
+        if (correspondencia.has("endsWith")) {
+            for (JsonNode valor : correspondencia.path("endsWith")) {
+                if (nome.endsWith(valor.asText())) {
                     return true;
                 }
             }
+
             return false;
         }
         throw new IllegalStateException("Operador de politica padrao desconhecido");

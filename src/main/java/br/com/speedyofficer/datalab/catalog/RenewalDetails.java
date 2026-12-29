@@ -18,56 +18,58 @@ public final class RenewalDetails {
                 && id.endsWith("RenovacaoAutomatica");
     }
 
-    static void correctLayouts(JsonNode layouts) {
+    static void corrigirLayouts(JsonNode layouts) {
         for (JsonNode layout : layouts.path("layouts")) {
             if (supports(layout.path("nome").asText()) || automatic(layout.path("nome").asText())) {
-                var object = (ObjectNode) layout;
-                var record = object.putArray("registros").addObject();
-                record.put("codigo", "");
-                var fields = record.putArray("campos");
-                int start = 1;
-                String[] names = { "numeroDaProposta", "numeroDaApolice", "tipoDeDocumento", "numeroDoDocumento",
+                var objeto = (ObjectNode) layout;
+                var registro = objeto.putArray("registros").addObject();
+                registro.put("codigo", "");
+                var campos = registro.putArray("campos");
+                int inicio = 1;
+                String[] nomes = { "numeroDaProposta", "numeroDaApolice", "tipoDeDocumento", "numeroDoDocumento",
                         "grupoSeguradoAnterior", "grupoSeguradoAtual", "codigoDaSeguradora", "penumper" };
-                int[] widths = { 12, 30, 2, 20, 4, 4, 4, 10 };
-                for (int i = 0; i < names.length; i++) {
-                    var f = fields.addObject();
-                    f.put("nome", names[i])
-                            .put("inicio", start)
-                            .put("fim", start + widths[i] - 1)
+                int[] larguras = { 12, 30, 2, 20, 4, 4, 4, 10 };
+
+                for (int indice = 0; indice < nomes.length; indice++) {
+                    var campoJson = campos.addObject();
+                    campoJson.put("nome", nomes[indice])
+                            .put("inicio", inicio)
+                            .put("fim", inicio + larguras[indice] - 1)
                             .put("tipo", "TEXTO")
-                            .put("action", i == 3 ? "DOCUMENT" : "PRESERVE");
-                    f.putArray("aliases").add(names[i]);
-                    f.set("source", layout.path("source"));
-                    start += widths[i];
+                            .put("action", indice == 3 ? "DOCUMENT" : "PRESERVE");
+                    campoJson.putArray("aliases").add(nomes[indice]);
+                    campoJson.set("source", layout.path("source"));
+                    inicio += larguras[indice];
                 }
-                object.putArray("ordemRegistros").add("");
-                object.put("recordless", true);
+                objeto.putArray("ordemRegistros").add("");
+                objeto.put("recordless", true);
                 if (automatic(layout.path("nome").asText())) {
-                    addRecord(object, "00",
+                    adicionarRegistro(objeto, "00",
                             new String[] { "tipoDeRegistro", "nomeDoArquivo", "codigoDaSeguradora", "nomeDaSeguradora",
                                     "numeroSequencialDoArquivo", "dataDeGravacaoDoArquivo", "filler" },
                             new int[] { 12, 18, 4, 30, 7, 10, 5 });
-                    addRecord(object, "99", new String[] { "tipoDeRegistro", "quantidadeDeRegistros", "filler" },
+                    adicionarRegistro(objeto, "99", new String[] { "tipoDeRegistro", "quantidadeDeRegistros", "filler" },
                             new int[] { 12, 7, 67 });
-                    object.put("recordless", false);
-                    object.put("renewalEnvelope", true);
+                    objeto.put("recordless", false);
+                    objeto.put("renewalEnvelope", true);
                 }
             }
         }
     }
 
-    private static void addRecord(ObjectNode layout, String code, String[] names, int[] widths) {
-        var fields = ((ArrayNode) layout.get("registros")).addObject().put("codigo", code).putArray("campos");
-        int position = 1;
-        for (int i = 0; i < names.length; i++) {
-            var f = fields.addObject();
-            f.put("nome", names[i])
-                    .put("inicio", position)
-                    .put("fim", position + widths[i] - 1)
+    private static void adicionarRegistro(ObjectNode layout, String codigo, String[] nomes, int[] larguras) {
+        var campos = ((ArrayNode) layout.get("registros")).addObject().put("codigo", codigo).putArray("campos");
+        int posicao = 1;
+
+        for (int indice = 0; indice < nomes.length; indice++) {
+            var campoJson = campos.addObject();
+            campoJson.put("nome", nomes[indice])
+                    .put("inicio", posicao)
+                    .put("fim", posicao + larguras[indice] - 1)
                     .put("tipo", "TEXTO")
                     .put("action", "PRESERVE");
-            f.set("source", layout.path("source"));
-            position += widths[i];
+            campoJson.set("source", layout.path("source"));
+            posicao += larguras[indice];
         }
     }
 
@@ -79,7 +81,7 @@ public final class RenewalDetails {
     public static boolean envelopeMatches(String id, java.util.List<String> lines) {
         return lines.size() >= 3 && lines.get(0).length() == 86 && lines.get(0).startsWith("000000000000")
                 && lines.get(lines.size() - 1).length() == 86 && lines.get(lines.size() - 1).startsWith("999999999999")
-                && lines.subList(1, lines.size() - 1).stream().allMatch(line -> matches(id, line));
+                && lines.subList(1, lines.size() - 1).stream().allMatch(linha -> matches(id, linha));
     }
 
     public static boolean matches(String id, String line) {
@@ -87,12 +89,13 @@ public final class RenewalDetails {
                 || !line.substring(0, 12).trim().matches("[0-9]+")) {
             return false;
         }
-        String insurer = line.substring(72, 76).trim();
-        String product = id.substring(0, id.indexOf('-'));
-        return insurer.isEmpty() || switch (product) {
-            case "SA", "ACSA" -> insurer.equals("1589") || insurer.equals("0142");
-            case "ACHDI" -> insurer.equals("6572");
-            case "ACAllianz" -> insurer.equals("5177");
+
+        String seguradora = line.substring(72, 76).trim();
+        String produto = id.substring(0, id.indexOf('-'));
+        return seguradora.isEmpty() || switch (produto) {
+            case "SA", "ACSA" -> seguradora.equals("1589") || seguradora.equals("0142");
+            case "ACHDI" -> seguradora.equals("6572");
+            case "ACAllianz" -> seguradora.equals("5177");
             default -> false;
         };
     }

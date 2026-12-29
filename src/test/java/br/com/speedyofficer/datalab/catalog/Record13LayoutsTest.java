@@ -17,147 +17,153 @@ class Record13LayoutsTest {
 
     final String proposal = "000123456789";
 
-    String line(String code, int width) {
-        return code + proposal + " ".repeat(width - 14);
+    String line(String codigo, int largura) {
+        return codigo + proposal + " ".repeat(largura - 14);
     }
 
-    String person(String kind) {
-        char[] line = line("05", 300).toCharArray();
-        line[251] = kind.equals("F") ? '1' : '2';
-        return new String(line);
+    String person(String tipo) {
+        char[] linha = line("05", 300).toCharArray();
+        linha[251] = tipo.equals("F") ? '1' : '2';
+        return new String(linha);
     }
 
-    String field(String source, int start, String value) {
-        char[] chars = source.toCharArray();
-        value.getChars(0, value.length(), chars, start - 1);
-        return new String(chars);
+    String field(String origem, int inicio, String valor) {
+        char[] caracteres = origem.toCharArray();
+        valor.getChars(0, valor.length(), caracteres, inicio - 1);
+        return new String(caracteres);
     }
 
     @Test
     void realSaPfIncludesSocialNameAndPjDoesNotTreatItAsPersonalField() {
-        String pf = field(line("13", 300), 176, "José Original");
-        var view = Record13Layouts.view("santander-emissao-propostas", "F", pf);
-        assertEquals(300, view.path("width").asInt());
-        assertTrue(java.util.stream.StreamSupport.stream(view.path("campos").spliterator(), false)
-                .anyMatch(f -> f.path("nome").asText().equals("NomeSocial") && f.path("inicio").asInt() == 176
-                        && f.path("fim").asInt() == 295));
-        assertThrows(IllegalArgumentException.class, () -> Record13Layouts.view("ACSA-TProcesso", "F", pf));
+        String pessoaFisica = field(line("13", 300), 176, "José Original");
+        var visualizacao = Record13Layouts.view("santander-emissao-propostas", "F", pessoaFisica);
+        assertEquals(300, visualizacao.path("width").asInt());
+        assertTrue(java.util.stream.StreamSupport.stream(visualizacao.path("campos").spliterator(), false)
+                .anyMatch(campoCatalogo -> campoCatalogo.path("nome").asText().equals("NomeSocial")
+                    && campoCatalogo.path("inicio").asInt() == 176
+                        && campoCatalogo.path("fim").asInt() == 295));
+        assertThrows(IllegalArgumentException.class, () -> Record13Layouts.view("ACSA-TProcesso", "F", pessoaFisica));
         assertThrows(IllegalArgumentException.class, () -> Record13Layouts.view("santander-emissao-propostas", "J",
                 field(line("13", 300), 236, "fora do contrato")));
     }
 
     @Test
     void ansiSaDetectionAndSanitizationPreserveOriginal300ColumnsAndBytesOutsideEdits() throws Exception {
-        var charset = Charset.forName("windows-1252");
-        String social = field(line("13", 300), 176, "José Original");
-        String source = person("F") + "\r\n" + social + "\r\n" + line("20", 300) + "\r\n";
-        byte[] original = source.getBytes(charset);
-        var helper = new ZipFixture();
-        String archive = helper.zip(Map.of("entrada.txt", original));
-        var entry = helper.tool.inspect(new ZipSanitizer.InspectRequest(archive)).entries().get(0);
-        assertEquals("BATCH", entry.format());
-        assertEquals("santander-emissao-propostas", entry.layout());
-        assertEquals("windows-1252", entry.encoding());
-        var result = new Sanitizer(new Catalog()).sanitize(new Sanitizer.Request(List.of(new Sanitizer.Input("BATCH",
-                null, entry.layout(), entry.encoding(), Base64.getEncoder().encodeToString(original))), null));
-        var output = result.files().get(0);
-        byte[] changed = Base64.getDecoder().decode(output.contentBase64());
-        String sanitized = new String(changed, charset);
-        assertFalse(sanitized.contains("José Original"));
-        assertEquals(3, sanitized.lines().count());
-        sanitized.lines().forEach(row -> assertEquals(300, row.length()));
-        assertTrue(sanitized.endsWith("\r\n"));
-        assertEquals(charset.name(), output.encoding());
-        int before = 0, after = 0;
-        for (var edit : output.edits()) {
-            int start = edit.startByte(), end = edit.endByte();
-            assertArrayEquals(Arrays.copyOfRange(original, before, start),
-                    Arrays.copyOfRange(changed, after, after + start - before));
-            after += start - before + edit.replacementBytes();
-            before = end;
+        var codificacao = Charset.forName("windows-1252");
+        String nomeSocial = field(line("13", 300), 176, "José Original");
+        String origem = person("F") + "\r\n" + nomeSocial + "\r\n" + line("20", 300) + "\r\n";
+        byte[] original = origem.getBytes(codificacao);
+        var auxiliar = new ZipFixture();
+        String arquivoCompactado = auxiliar.zip(Map.of("entrada.txt", original));
+        var entrada = auxiliar.tool.inspect(new ZipSanitizer.InspectRequest(arquivoCompactado)).entries().get(0);
+        assertEquals("BATCH", entrada.format());
+        assertEquals("santander-emissao-propostas", entrada.layout());
+        assertEquals("windows-1252", entrada.encoding());
+        var resultado = new Sanitizer(new Catalog()).sanitize(new Sanitizer.Request(List.of(new Sanitizer.Input("BATCH",
+                null, entrada.layout(), entrada.encoding(), Base64.getEncoder().encodeToString(original))), null));
+        var saida = resultado.files().get(0);
+        byte[] alterado = Base64.getDecoder().decode(saida.contentBase64());
+        String sanitizado = new String(alterado, codificacao);
+        assertFalse(sanitizado.contains("José Original"));
+        assertEquals(3, sanitizado.lines().count());
+        sanitizado.lines().forEach(linha -> assertEquals(300, linha.length()));
+        assertTrue(sanitizado.endsWith("\r\n"));
+        assertEquals(codificacao.name(), saida.encoding());
+        int antes = 0, depois = 0;
+
+        for (var edicao : saida.edits()) {
+            int inicio = edicao.startByte(), fim = edicao.endByte();
+            assertArrayEquals(Arrays.copyOfRange(original, antes, inicio),
+                    Arrays.copyOfRange(alterado, depois, depois + inicio - antes));
+            depois += inicio - antes + edicao.replacementBytes();
+            antes = fim;
         }
-        assertArrayEquals(Arrays.copyOfRange(original, before, original.length),
-                Arrays.copyOfRange(changed, after, changed.length));
+        assertArrayEquals(Arrays.copyOfRange(original, antes, original.length),
+                Arrays.copyOfRange(alterado, depois, alterado.length));
     }
 
     @Test
     void missingOrConflictingOriginalPersonTypeBlocksInsteadOfGuessing() {
-        var types = Record13Layouts.originalTypes(person("F") + "\n" + person("J"));
-        assertEquals("UNKNOWN", types.get(proposal));
+        var tipos = Record13Layouts.originalTypes(person("F") + "\n" + person("J"));
+        assertEquals("UNKNOWN", tipos.get(proposal));
         assertThrows(IllegalArgumentException.class,
-                () -> Record13Layouts.view("santander-emissao-propostas", types.get(proposal), line("13", 300)));
-        assertFalse(Record13Layouts.matchesWidth("santander-emissao-propostas", 299));
+                () -> Record13Layouts.view("santander-emissao-propostas", tipos.get(proposal), line("13", 300)));
+        assertFalse(Record13Layouts.isLarguraCompativel("santander-emissao-propostas", 299));
     }
 
     @Test
     void catalogExposesRealFieldsAndNeverTheTemporaryResto() {
-        var fields = new Catalog().generationFields("SA", "EMISSAO", "BATCH");
-        var keys = new HashSet<String>();
-        fields.forEach(f -> keys.add(f.path("key").asText()));
-        assertFalse(keys.contains("batch.IDA.13.resto"));
-        assertTrue(keys.contains("batch.IDA.13.NomeSocial"));
-        assertTrue(keys.contains("batch.IDA.13.CPFCNPJSocioCotista"));
+        var campos = new Catalog().generationFields("SA", "EMISSAO", "BATCH");
+        var chaves = new HashSet<String>();
+        campos.forEach(campoCatalogo -> chaves.add(campoCatalogo.path("key").asText()));
+        assertFalse(chaves.contains("batch.IDA.13.resto"));
+        assertTrue(chaves.contains("batch.IDA.13.NomeSocial"));
+        assertTrue(chaves.contains("batch.IDA.13.CPFCNPJSocioCotista"));
     }
 
     @Test
     void insuredDocumentKindComesFromOriginalProposalInsteadOfPaddedLength() {
-        var catalog = new Catalog();
-        var record = catalog.layout("santander-emissao-propostas").path("registros");
-        int start = 0;
-        for (var r : record) {
-            if (r.path("codigo").asText().equals("10")) {
-                for (var f : r.path("campos")) {
-                    if (f.path("nome").asText().equals("numeroDoCPFOuCGC")) {
-                        start = f.path("inicio").asInt();
+        var catalogo = new Catalog();
+        var registro = catalogo.layout("santander-emissao-propostas").path("registros");
+        int inicio = 0;
+
+        for (var registroCatalogo : registro) {
+            if (registroCatalogo.path("codigo").asText().equals("10")) {
+                for (var campoCatalogo : registroCatalogo.path("campos")) {
+                    if (campoCatalogo.path("nome").asText().equals("numeroDoCPFOuCGC")) {
+                        inicio = campoCatalogo.path("inicio").asInt();
                     }
                 }
             }
         }
-        assertTrue(start > 0);
-        String row = field(line("10", 300), start, "00000000000191");
-        var charset = Charset.forName("windows-1252");
-        String source = person("J") + "\r\n" + row + "\r\n";
-        var result = new Sanitizer(catalog)
+        assertTrue(inicio > 0);
+        String linha = field(line("10", 300), inicio, "00000000000191");
+        var codificacao = Charset.forName("windows-1252");
+        String origem = person("J") + "\r\n" + linha + "\r\n";
+        var resultado = new Sanitizer(catalogo)
                 .sanitize(
                         new Sanitizer.Request(
                                 List.of(new Sanitizer.Input("BATCH", null, "santander-emissao-propostas",
-                                        charset.name(), Base64.getEncoder().encodeToString(source.getBytes(charset)))),
+                                        codificacao.name(), Base64.getEncoder().encodeToString(origem.getBytes(codificacao)))),
                                 null));
-        String changed = new String(Base64.getDecoder().decode(result.files().get(0).contentBase64()), charset).lines()
+        String alterado = new String(Base64.getDecoder().decode(resultado.files().get(0).contentBase64()),
+                codificacao).lines()
                 .skip(1)
                 .findFirst()
                 .orElseThrow();
-        assertFalse(changed.substring(start - 1, start + 13).equals("00000000000191"));
-        assertTrue(TaxDocument.validCnpj(changed.substring(start - 1, start + 13)));
+        assertFalse(alterado.substring(inicio - 1, inicio + 13).equals("00000000000191"));
+        assertTrue(TaxDocument.validCnpj(alterado.substring(inicio - 1, inicio + 13)));
     }
 
     @Test
     void generatorUsesTheSelectedConcretePersonLayout() {
-        Catalog catalog = new Catalog();
-        Generator generator = new Generator(catalog);
-        for (String kind : List.of("1", "2")) {
-            String key = kind.equals("1") ? "batch.IDA.13.NomeSocial" : "batch.IDA.13.NomeDoSocioRazaoSocial";
-            var item = new Model.MovementSpec("emissao", "EMISSAO", "BATCH", "RCF", null, Map.of("personType", kind),
-                    Map.of(key, "Pessoa Ficticia"), List.of());
-            var spec = new Model.ScenarioSpec("SA", "BATCH", "RCF", List.of("EMISSAO"), 1589,
+        Catalog catalogo = new Catalog();
+        Generator gerador = new Generator(catalogo);
+
+        for (String tipo : List.of("1", "2")) {
+            String chave = tipo.equals("1") ? "batch.IDA.13.NomeSocial" : "batch.IDA.13.NomeDoSocioRazaoSocial";
+            var item = new Model.MovementSpec("emissao", "EMISSAO", "BATCH", "RCF", null, Map.of("personType", tipo),
+                    Map.of(chave, "Pessoa Ficticia"), List.of());
+            var especificacao = new Model.ScenarioSpec("SA", "BATCH", "RCF", List.of("EMISSAO"), 1589,
                     java.time.LocalDate.of(2026, 10, 8), false, Map.of(), Map.of(), List.of(), List.of(item));
-            var bundle = generator.generate(spec);
-            var artifact = bundle.artifacts()
+            var pacote = gerador.generate(especificacao);
+            var artefatoDeRetorno = pacote.artifacts()
                     .stream()
-                    .filter(a -> a.format().equals("BATCH") && a.direction().equals("IDA"))
+                    .filter(artefato -> artefato.format().equals("BATCH") && artefato.direction().equals("IDA"))
                     .findFirst()
                     .orElseThrow();
-            String text = new String(Base64.getDecoder().decode(artifact.contentBase64()),
-                    Charset.forName(artifact.encoding()));
-            String row = text.lines().filter(l -> l.startsWith("13")).findFirst().orElseThrow();
-            assertEquals(300, row.length());
-            assertTrue(row.contains("Pessoa Ficticia"));
-            assertTrue(new Validator(catalog).validate(bundle, true).valid());
+            String texto = new String(Base64.getDecoder().decode(artefatoDeRetorno.contentBase64()),
+                    Charset.forName(artefatoDeRetorno.encoding()));
+            String linha = texto.lines().filter(linhaRegistro -> linhaRegistro.startsWith("13")).findFirst().orElseThrow();
+            assertEquals(300, linha.length());
+            assertTrue(linha.contains("Pessoa Ficticia"));
+            assertTrue(new Validator(catalogo).validate(pacote, true).valid());
         }
-        var wrongItem = new Model.MovementSpec("emissao", "EMISSAO", "BATCH", "RCF", null, Map.of("personType", "2"),
+
+        var itemIncorreto = new Model.MovementSpec("emissao", "EMISSAO", "BATCH", "RCF", null, Map.of("personType", "2"),
                 Map.of("batch.IDA.13.NomeSocial", "Pessoa Ficticia"), List.of());
-        var wrong = new Model.ScenarioSpec("SA", "BATCH", "RCF", List.of("EMISSAO"), 1589,
-                java.time.LocalDate.of(2026, 10, 8), false, Map.of(), Map.of(), List.of(), List.of(wrongItem));
-        assertThrows(IllegalArgumentException.class, () -> generator.generate(wrong));
+        var incorreto = new Model.ScenarioSpec("SA", "BATCH", "RCF", List.of("EMISSAO"), 1589,
+                java.time.LocalDate.of(2026, 10, 8), false, Map.of(), Map.of(), List.of(), List.of(itemIncorreto));
+        assertThrows(IllegalArgumentException.class, () -> gerador.generate(incorreto));
     }
 }

@@ -9,23 +9,26 @@ public final class TextShape {
     }
 
     public static String replace(String value, long seed) {
-        Random random = new Random(seed);
-        StringBuilder result = new StringBuilder(value.length());
-        for (char c : value.toCharArray()) {
-            if (c >= '0' && c <= '9') {
-                result.append((char) ('0' + (c - '0' + 1 + random.nextInt(9)) % 10));
+        Random aleatorio = new Random(seed);
+        StringBuilder resultado = new StringBuilder(value.length());
+
+        for (char caractere : value.toCharArray()) {
+            if (caractere >= '0' && caractere <= '9') {
+                resultado.append((char) ('0' + (caractere - '0' + 1 + aleatorio.nextInt(9)) % 10));
                 continue;
             }
-            char lower = Character.toLowerCase(c);
-            if (lower >= 'a' && lower <= 'z') {
-                String alphabet = "aeiou".indexOf(lower) >= 0 ? "aeiou" : "bcdfghjklmnpqrstvwxyz";
-                int index = alphabet.indexOf(lower);
-                char changed = alphabet.charAt((index + 1 + random.nextInt(alphabet.length() - 1)) % alphabet.length());
-                result.append(Character.isUpperCase(c) ? Character.toUpperCase(changed) : changed);
+            char minusculo = Character.toLowerCase(caractere);
+            if (minusculo >= 'a' && minusculo <= 'z') {
+                String alfabeto = "aeiou".indexOf(minusculo) >= 0 ? "aeiou" : "bcdfghjklmnpqrstvwxyz";
+                int indice = alfabeto.indexOf(minusculo);
+                char alterado = alfabeto.charAt((indice + 1
+                        + aleatorio.nextInt(alfabeto.length() - 1)) % alfabeto.length());
+                resultado.append(Character.isUpperCase(caractere) ? Character.toUpperCase(alterado) : alterado);
             } else {
-                result.append(c);
+                resultado.append(caractere);
             }
         }
-        return result.toString();
+
+        return resultado.toString();
     }
 }

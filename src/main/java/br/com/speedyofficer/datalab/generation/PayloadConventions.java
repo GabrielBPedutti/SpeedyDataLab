@@ -17,27 +17,30 @@ final class PayloadConventions {
             "CANCELAMENTO", "0000000012", "RENOVACAO", "0000000015", "RECUSA", "0000000014", "PARCELA", "0000000001",
             "COMISSAO", "0000000001");
 
-    static Charset encoding(ScenarioSpec s) {
-        return Charset.forName(s.product().equals("ACSA") ? "windows-1252" : "UTF-8");
+    static Charset obterCodificacao(ScenarioSpec especificacao) {
+        return Charset.forName(especificacao.product().equals("ACSA") ? "windows-1252" : "UTF-8");
     }
 
-    static boolean contains(JsonNode a, String s) {
-        for (JsonNode n : a) {
-            if (n.asText().equals(s)) {
+    static boolean contemOpcao(JsonNode noJson, String texto) {
+        for (JsonNode itemJson : noJson) {
+            if (itemJson.asText().equals(texto)) {
                 return true;
             }
         }
+
         return false;
     }
 
-    static String saBatchProposal(String value) {
-        if (!value.matches("\\d{1,12}")) {
+    static String formatarPropostaBatchSa(String valor) {
+        if (!valor.matches("\\d{1,12}")) {
             throw new IllegalArgumentException("Proposta BATCH SA exige de 1 a 12 digitos");
         }
-        String padded = "0".repeat(12 - value.length()) + value;
-        if (padded.charAt(0) != '0') {
+
+        String preenchido = "0".repeat(12 - valor.length()) + valor;
+        if (preenchido.charAt(0) != '0') {
             throw new IllegalArgumentException("Proposta BATCH SA deve iniciar com zero para o parser V4");
         }
-        return padded;
+
+        return preenchido;
     }
 }

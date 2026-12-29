@@ -8,25 +8,29 @@ final class FieldPolicies {
     private FieldPolicies() {
     }
 
-    static String canonical(String name) {
-        return Synthetic.normalized(name).replaceFirst("\\d+$", "");
+    static String normalizarNome(String nome) {
+        return Synthetic.normalized(nome).replaceFirst("\\d+$", "");
     }
 
-    static String policy(String name) {
-        return BuiltinPolicies.action(canonical(name));
+    static String obterPolitica(String nome) {
+        return BuiltinPolicies.obterAcao(normalizarNome(nome));
     }
 
-    static boolean cityName(String name) {
-        String n = canonical(name);
-        return !n.startsWith("cod")
-                && (n.equals("cidade") || n.startsWith("municipio") || n.endsWith("cidade") || n.endsWith("municipio"));
+    static boolean isNomeDeCidade(String nome) {
+        String nomeCanonico = normalizarNome(nome);
+        return !nomeCanonico.startsWith("cod")
+                && (nomeCanonico.equals("cidade") || nomeCanonico.startsWith("municipio")
+                    || nomeCanonico.endsWith("cidade") || nomeCanonico.endsWith("municipio"));
     }
 
-    static boolean retainedSensitive(String name) {
-        String n = canonical(name);
-        return n.contains("cep") || n.contains("nascimento") || n.contains("placa") || n.contains("chassi")
-                || n.contains("apolice") || n.contains("proposta") || n.contains("agencia") || n.contains("matricula")
-                || n.contains("localderisco") || n.contains("imovelsegurado") || n.contains("ddd")
-                || n.contains("cnpjsusep") || n.equals("cnpjfopa");
+    static boolean isDadoSensivelPreservado(String nome) {
+        String nomeCanonico = normalizarNome(nome);
+        return nomeCanonico.contains("cep") || nomeCanonico.contains("nascimento") || nomeCanonico.contains("placa")
+                || nomeCanonico.contains("chassi")
+                || nomeCanonico.contains("apolice") || nomeCanonico.contains("proposta") || nomeCanonico
+                    .contains("agencia") || nomeCanonico.contains("matricula")
+                || nomeCanonico.contains("localderisco") || nomeCanonico.contains("imovelsegurado") || nomeCanonico
+                    .contains("ddd")
+                || nomeCanonico.contains("cnpjsusep") || nomeCanonico.equals("cnpjfopa");
     }
 }

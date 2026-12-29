@@ -11,142 +11,159 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Arrays;
 import java.util.Set;
 
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.canonical;
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.policy;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.normalizarNome;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.obterPolitica;
 
 /** Applies fixed-width layouts while preserving line endings and untouched columns. */
 final class BatchSanitizer {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    BatchSanitizer(Catalog catalog) {
-        this.catalog = catalog;
+    BatchSanitizer(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
-    static boolean hasCtBankFields(String layout) {
+    static boolean hasCamposBancariosCt(String layout) {
         return "SA-TProcessamentoTipado1589Apolice".equals(layout)
                 || "ACHDI-TProcessamentoTipado6572Apolice".equals(layout);
     }
 
-    static JsonNode record13(SanitizationContext ctx, String layout, String line) {
-        if (!Record13Layouts.LAYOUTS.contains(layout) || line.length() < 14) {
+    static JsonNode obterLayoutDoRegistro13(SanitizationContext contexto, String layout, String linha) {
+        if (!Record13Layouts.LAYOUTS.contains(layout) || linha.length() < 14) {
             throw new IllegalArgumentException("Registro13 exige contrato PF/PJ comprovado");
         }
-        Set<String> types = ctx.personTypes.get(layout + ":" + line.substring(2, 14));
-        if (types == null || types.size() != 1 || types.contains("UNKNOWN")) {
+
+        Set<String> tipos = contexto.tiposDePessoa.get(layout + ":" + linha.substring(2, 14));
+        if (tipos == null || tipos.size() != 1 || tipos.contains("UNKNOWN")) {
             throw new IllegalArgumentException(
                     "Registro13 exige tipo PF/PJ original inequivoco no registro05 da mesma proposta e layout");
         }
-        return Record13Layouts.view(layout, types.iterator().next(), line);
+
+        return Record13Layouts.view(layout, tipos.iterator().next(), linha);
     }
 
-    String sanitize(String text, String layoutId, SanitizationContext ctx, int index) {
-        if (layoutId == null) {
+    String sanitizar(String texto, String identificadorLayout, SanitizationContext contexto, int indice) {
+        if (identificadorLayout == null) {
             throw new IllegalArgumentException("Layout batch obrigatorio");
         }
-        JsonNode layout = catalog.layout(layoutId);
-        boolean bom = text.startsWith("\uFEFF");
-        String body = bom ? text.substring(1) : text;
-        StringBuilder out = new StringBuilder(bom ? "\uFEFF" : "");
-        int lineNumber = 0;
-        var matcher = java.util.regex.Pattern.compile("([^\\r\\n]*)(\\r\\n|\\r|\\n|$)").matcher(body);
-        while (matcher.find() && matcher.start() < body.length()) {
-            String line = matcher.group(1), ending = matcher.group(2);
-            lineNumber++;
-            if (line.isBlank()) {
-                ctx.note(index, "linha[" + lineNumber + "]", "PRESERVE", "BLANK_BATCH_LINE");
-                out.append(line).append(ending);
+
+        JsonNode layout = catalogoDeContratos.layout(identificadorLayout);
+        boolean bom = texto.startsWith("\uFEFF");
+        String corpo = bom ? texto.substring(1) : texto;
+        StringBuilder textoMontado = new StringBuilder(bom ? "\uFEFF" : "");
+        int numeroLinha = 0;
+        var correspondencia = java.util.regex.Pattern.compile("([^\\r\\n]*)(\\r\\n|\\r|\\n|$)").matcher(corpo);
+
+        while (correspondencia.find() && correspondencia.start() < corpo.length()) {
+            String linha = correspondencia.group(1), terminador = correspondencia.group(2);
+            numeroLinha++;
+            if (linha.isBlank()) {
+                contexto.registrarAlteracao(indice, "linha[" + numeroLinha + "]", "PRESERVE", "BLANK_BATCH_LINE");
+                textoMontado.append(linha).append(terminador);
                 continue;
             }
-            if (PositionalVariants.literalMarker(layoutId, line)) {
-                ctx.note(index, "linha[" + lineNumber + "]", "PRESERVE", "LITERAL_BATCH_MARKER_PRESERVED");
-                out.append(line).append(ending);
+            if (PositionalVariants.literalMarker(identificadorLayout, linha)) {
+                contexto.registrarAlteracao(indice, "linha[" + numeroLinha + "]", "PRESERVE",
+                        "LITERAL_BATCH_MARKER_PRESERVED");
+                textoMontado.append(linha).append(terminador);
                 continue;
             }
-            if (line.length() < 2) {
+            if (linha.length() < 2) {
                 throw new IllegalArgumentException("Registro vazio ou curto; base nao sanitizada");
             }
-            if (!PositionalVariants.insurerMatches(layoutId, line)) {
+            if (!PositionalVariants.insurerMatches(identificadorLayout, linha)) {
                 throw new IllegalArgumentException("SUSEP do HE ou seguradora CT/IT contradiz o layout selecionado");
             }
-            JsonNode record = null;
-            for (JsonNode r : layout.path("registros")) {
-                if (r.path("codigo").asText().equals(RenewalDetails.code(layoutId, line))) {
-                    record = r;
+
+            JsonNode registro = null;
+            for (JsonNode registroCatalogo : layout.path("registros")) {
+                if (registroCatalogo.path("codigo").asText().equals(RenewalDetails.code(identificadorLayout, linha))) {
+                    registro = registroCatalogo;
                 }
             }
-            if (record == null) {
+            if (registro == null) {
                 throw new IllegalArgumentException("Registro fora do layout; base nao sanitizada");
             }
-            boolean specialized = line.startsWith("13") && Record13Layouts.LAYOUTS.contains(layoutId);
-            if (specialized) {
-                record = record13(ctx, layoutId, line);
+
+            boolean especializado = linha.startsWith("13") && Record13Layouts.LAYOUTS.contains(identificadorLayout);
+            if (especializado) {
+                registro = obterLayoutDoRegistro13(contexto, identificadorLayout, linha);
             }
-            if (!specialized) {
-                record = PositionalVariants.record(layoutId, record, line);
+            if (!especializado) {
+                registro = PositionalVariants.record(identificadorLayout, registro, linha);
             }
-            int width = 0;
-            for (JsonNode f : record.path("campos")) {
-                width = Math.max(width, f.path("fim").asInt());
+
+            int largura = 0;
+            for (JsonNode campoCatalogo : registro.path("campos")) {
+                largura = Math.max(largura, campoCatalogo.path("fim").asInt());
             }
-            if (specialized) {
-                if (!line.substring(width).isBlank()) {
+            if (especializado) {
+                if (!linha.substring(largura).isBlank()) {
                     throw new IllegalArgumentException("Colunas adicionais do registro13 sem politica");
                 }
-                width = line.length();
+                largura = linha.length();
             }
-            if (width != line.length()) {
+            if (largura != linha.length()) {
                 throw new IllegalArgumentException("Comprimento divergente do layout; base nao sanitizada");
             }
-            if (line.startsWith("10") && Record13Layouts.LAYOUTS.contains(layoutId)) {
-                Set<String> kinds = ctx.personTypes.get(layoutId + ":" + line.substring(2, 14));
-                if (kinds != null && kinds.size() == 1 && !kinds.contains("UNKNOWN")) {
-                    for (JsonNode f : record.path("campos")) {
-                        if (Set.of("numerodocpfoucgc", "numerocpfcgc").contains(canonical(f.path("nome").asText()))) {
-                            ctx.documentKind(index, "linha[" + lineNumber + "]." + f.path("nome").asText(),
-                                    kinds.contains("F") ? "CPF" : "CNPJ");
+            if (linha.startsWith("10") && Record13Layouts.LAYOUTS.contains(identificadorLayout)) {
+                Set<String> tipos = contexto.tiposDePessoa.get(identificadorLayout + ":" + linha.substring(2, 14));
+                if (tipos != null && tipos.size() == 1 && !tipos.contains("UNKNOWN")) {
+                    for (JsonNode campoCatalogo : registro.path("campos")) {
+                        if (Set.of("numerodocpfoucgc", "numerocpfcgc")
+                                .contains(normalizarNome(campoCatalogo.path("nome").asText()))) {
+                            contexto.registrarTipoDeDocumento(indice, "linha[" + numeroLinha + "]."
+                                    + campoCatalogo.path("nome").asText(),
+                                    tipos.contains("F") ? "CPF" : "CNPJ");
                         }
                     }
                 }
             }
-            char[] chars = line.toCharArray();
-            boolean[] covered = new boolean[width];
-            for (JsonNode f : record.path("campos")) {
-                int start = f.path("inicio").asInt() - 1, end = f.path("fim").asInt();
-                Arrays.fill(covered, start, end, true);
-                String name = f.path("nome").asText(), old = line.substring(start, end);
-                String baseAction = hasCtBankFields(layoutId) && line.startsWith("CT")
-                        && Set.of("numeroDaContaParaDebito", "numeroDaContaParaDebitoPos535").contains(name)
+            char[] caracteres = linha.toCharArray();
+            boolean[] coberto = new boolean[largura];
+
+            for (JsonNode campoCatalogo : registro.path("campos")) {
+                int inicio = campoCatalogo.path("inicio").asInt() - 1, fim = campoCatalogo.path("fim").asInt();
+                Arrays.fill(coberto, inicio, fim, true);
+                String nome = campoCatalogo.path("nome").asText(), anterior = linha.substring(inicio, fim);
+                String acaoBase = hasCamposBancariosCt(identificadorLayout) && linha.startsWith("CT")
+                        && Set.of("numeroDaContaParaDebito", "numeroDaContaParaDebitoPos535").contains(nome)
                                 ? "BANK_ACCOUNT"
-                                : f.path("action").asText(policy(name));
-                String configured = ctx.rules.action("BATCH", layoutId, line.substring(0, 2), name, start + 1);
-                String value = ctx.applyRule(name, old.trim(), end - start, index, "linha[" + lineNumber + "]." + name,
-                        baseAction, configured);
-                if (!value.equals(old.trim())) {
-                    if (value.length() > end - start) {
+                                : campoCatalogo.path("action").asText(obterPolitica(nome));
+                String configurado = contexto.regrasSensiveis.action("BATCH", identificadorLayout, linha.substring(0,
+                        2), nome,
+                        inicio + 1);
+                String valor = contexto.aplicarRegra(nome, anterior.trim(), fim - inicio, indice, "linha[" + numeroLinha
+                        + "]." + nome,
+                        acaoBase, configurado);
+                if (!valor.equals(anterior.trim())) {
+                    if (valor.length() > fim - inicio) {
                         throw new IllegalArgumentException("Substituicao excede campo");
                     }
-                    String padded = value.length() == old.trim().length()
-                            ? old.substring(0, old.indexOf(old.trim())) + value
-                                    + old.substring(old.indexOf(old.trim()) + old.trim().length())
-                            : f.path("tipo").asText().equals("NUMERO")
-                                    ? "0".repeat(end - start - value.length()) + value
-                                    : value + " ".repeat(end - start - value.length());
-                    padded.getChars(0, padded.length(), chars, start);
-                    ctx.patches.add(new LiteralPatcher.Patch(matcher.start() + start + (bom ? 1 : 0),
-                            matcher.start() + end + (bom ? 1 : 0), padded));
+
+                    String preenchido = valor.length() == anterior.trim().length()
+                            ? anterior.substring(0, anterior.indexOf(anterior.trim())) + valor
+                                    + anterior.substring(anterior.indexOf(anterior.trim()) + anterior.trim().length())
+                            : campoCatalogo.path("tipo").asText().equals("NUMERO")
+                                    ? "0".repeat(fim - inicio - valor.length()) + valor
+                                    : valor + " ".repeat(fim - inicio - valor.length());
+                    preenchido.getChars(0, preenchido.length(), caracteres, inicio);
+                    contexto.edicoesDoLote.add(new LiteralPatcher.Patch(correspondencia.start() + inicio + (bom ? 1 : 0),
+                            correspondencia.start() + fim + (bom ? 1 : 0), preenchido));
                 }
             }
-            for (int k = 2; k < width; k++) {
-                if (!covered[k] && !Character.isWhitespace(chars[k])) {
+
+            for (int chave = 2; chave < largura; chave++) {
+                if (!coberto[chave] && !Character.isWhitespace(caracteres[chave])) {
                     throw new IllegalArgumentException("Dados em colunas sem politica; revise o layout");
                 }
             }
-            out.append(chars).append(ending);
+            textoMontado.append(caracteres).append(terminador);
         }
-        if (lineNumber == 0) {
+        if (numeroLinha == 0) {
             throw new IllegalArgumentException("Arquivo vazio");
         }
-        return out.toString();
+
+        return textoMontado.toString();
     }
 }

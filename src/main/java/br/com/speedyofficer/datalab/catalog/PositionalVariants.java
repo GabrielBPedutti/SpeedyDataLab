@@ -14,38 +14,43 @@ public final class PositionalVariants {
 
     // ACSA has a different contract despite the shared numeric identifier.
     public static boolean insurerMatches(String layout, String line) {
-        boolean hdi = layout.startsWith("ACHDI-TProcessamentoTipado6572");
-        boolean sa = layout.startsWith("SA-TProcessamentoTipado1589") || layout.equals("hdi-recusa-propostas-1589")
+        boolean isHdi = layout.startsWith("ACHDI-TProcessamentoTipado6572");
+        boolean isSa = layout.startsWith("SA-TProcessamentoTipado1589") || layout.equals("hdi-recusa-propostas-1589")
                 || layout.equals("ACSA-TProcessamentoTipado6572PropostasRecusadas") || layout.equals("hdi-apolice-1589")
                 || layout.equals("hdi-comissao-1589");
-        if (!hdi && !sa) {
+        if (!isHdi && !isSa) {
             return true;
         }
-        String expected = hdi ? "6572" : "1589";
+
+        String esperado = isHdi ? "6572" : "1589";
         if (line.startsWith("HE")) {
-            return matchesCode(line, 10, 20, expected);
+            return correspondeAoCodigo(line, 10, 20, esperado);
         }
         if (line.startsWith("CE") || line.startsWith("CT") || line.startsWith("IT")) {
-            return matchesCode(line, 2, 7, expected);
+            return correspondeAoCodigo(line, 2, 7, esperado);
         }
+
         return true;
     }
 
     // Generated text fields can be space-padded. An empty field is not evidence
     // of a different insurer. CT 899 requires positive HDI identification below.
-    private static boolean matchesCode(String line, int start, int end, String expected) {
-        if (line.length() < end) {
+    private static boolean correspondeAoCodigo(String linha, int inicio, int fim, String esperado) {
+        if (linha.length() < fim) {
             return false;
         }
-        String code = line.substring(start, end).strip();
-        if (code.isEmpty()) {
+
+        String codigo = linha.substring(inicio, fim).strip();
+        if (codigo.isEmpty()) {
             return true;
         }
-        int offset = 0;
-        while (offset < code.length() && code.charAt(offset) == '0') {
-            offset++;
+
+        int deslocamento = 0;
+        while (deslocamento < codigo.length() && codigo.charAt(deslocamento) == '0') {
+            deslocamento++;
         }
-        return code.substring(offset).equals(expected);
+
+        return codigo.substring(deslocamento).equals(esperado);
     }
 
     public static JsonNode record(String layoutId, JsonNode baseRecord, String line) {
@@ -53,114 +58,119 @@ public final class PositionalVariants {
                 || !line.startsWith(baseRecord.path("codigo").asText())) {
             throw new IllegalArgumentException("Registro posicional divergente");
         }
-        int width = width(baseRecord);
-        ObjectNode result = baseRecord.deepCopy();
-        if (Record13Layouts.supports(layoutId) && line.startsWith("01") && width == 300 && line.length() >= 110
+
+        int largura = obterLargura(baseRecord);
+        ObjectNode resultado = baseRecord.deepCopy();
+        if (Record13Layouts.supports(layoutId) && line.startsWith("01") && largura == 300 && line.length() >= 110
                 && line.length() < 300) {
-            JsonNode last = baseRecord.path("campos").get(baseRecord.path("campos").size() - 1);
-            if (last.path("nome").asText().equals("filler") && last.path("inicio").asInt() == 111) {
-                ArrayNode fields = result.putArray("campos");
-                for (JsonNode field : baseRecord.path("campos")) {
-                    if (field.path("inicio").asInt() <= line.length()) {
-                        ObjectNode clipped = field.deepCopy();
-                        clipped.put("fim", Math.min(field.path("fim").asInt(), line.length()));
-                        fields.add(clipped);
+            JsonNode ultimo = baseRecord.path("campos").get(baseRecord.path("campos").size() - 1);
+            if (ultimo.path("nome").asText().equals("filler") && ultimo.path("inicio").asInt() == 111) {
+                ArrayNode campos = resultado.putArray("campos");
+                for (JsonNode campo : baseRecord.path("campos")) {
+                    if (campo.path("inicio").asInt() <= line.length()) {
+                        ObjectNode recortado = campo.deepCopy();
+                        recortado.put("fim", Math.min(campo.path("fim").asInt(), line.length()));
+                        campos.add(recortado);
                     }
                 }
-                return result;
+
+                return resultado;
             }
         }
-        if ("SA-TProcessamentoTipado1589Apolice".equals(layoutId) && line.startsWith("CT") && width == 887
+        if ("SA-TProcessamentoTipado1589Apolice".equals(layoutId) && line.startsWith("CT") && largura == 887
                 && line.length() == 899 && line.substring(887).matches("[0-9]{12}")) {
-            ((ArrayNode) result.get("campos")).addObject()
+            ((ArrayNode) resultado.get("campos")).addObject()
                     .put("nome", "filler")
                     .put("inicio", 888)
                     .put("fim", 899)
                     .put("tipo", "TEXTO")
                     .put("action", "PRESERVE");
-            return result;
+            return resultado;
         }
         if (line.startsWith("13") && Record13Layouts.supports(layoutId)) {
-            if (!Record13Layouts.matchesWidth(layoutId, line.length())) {
+            if (!Record13Layouts.isLarguraCompativel(layoutId, line.length())) {
                 throw new IllegalArgumentException("Largura do registro13 fora dos layouts PF/PJ");
             }
             // Without proposal context only the common prefix can be interpreted.
-            ArrayNode fields = result.putArray("campos");
-            for (JsonNode field : baseRecord.path("campos")) {
-                if (field.path("fim").asInt() <= 14) {
-                    fields.add(field.deepCopy());
+            ArrayNode campos = resultado.putArray("campos");
+            for (JsonNode campo : baseRecord.path("campos")) {
+                if (campo.path("fim").asInt() <= 14) {
+                    campos.add(campo.deepCopy());
                 }
             }
-            result.put("requiresPersonType", true);
-            result.put("width", line.length());
-            return result;
+            resultado.put("requiresPersonType", true);
+            resultado.put("width", line.length());
+            return resultado;
         }
-        if (line.length() == width) {
-            return result;
+        if (line.length() == largura) {
+            return resultado;
         }
         // HDI 6572 reads a missing final Renovacao Ativa as empty. Never pad the input.
-        if (HDI_REFUSALS.equals(layoutId) && width == 546 && line.length() == 545 && line.startsWith("CE06572")) {
-            ArrayNode fields = (ArrayNode) result.get("campos");
-            JsonNode last = fields.get(fields.size() - 1);
-            if ("renovacaoAtiva".equals(last.path("nome").asText()) && last.path("inicio").asInt() == 546
-                    && last.path("fim").asInt() == 546) {
-                fields.remove(fields.size() - 1);
-                if (width(result) == 545) {
-                    return result;
+        if (HDI_REFUSALS.equals(layoutId) && largura == 546 && line.length() == 545 && line.startsWith("CE06572")) {
+            ArrayNode campos = (ArrayNode) resultado.get("campos");
+            JsonNode ultimo = campos.get(campos.size() - 1);
+            if ("renovacaoAtiva".equals(ultimo.path("nome").asText()) && ultimo.path("inicio").asInt() == 546
+                    && ultimo.path("fim").asInt() == 546) {
+                campos.remove(campos.size() - 1);
+                if (obterLargura(resultado) == 545) {
+                    return resultado;
                 }
             }
         }
-        boolean hdi = "ACHDI-TProcessamentoTipado6572Apolice".equals(layoutId);
+
+        boolean isHdi = "ACHDI-TProcessamentoTipado6572Apolice".equals(layoutId);
         // HDI variants share the prefix through 887. The 909 offsets do not
         // describe either observed extension, so keep the tail byte-for-byte.
-        if (hdi && line.startsWith("CT") && width == 909
+        if (isHdi && line.startsWith("CT") && largura == 909
                 && ((line.length() == 899 && line.startsWith("06572", 2) && line.substring(887).equals("0".repeat(12)))
                         || (line.length() == 911 && line.substring(887).matches("0{12}[0-9]{12}")))) {
-            ArrayNode fields = result.putArray("campos");
-            for (JsonNode field : baseRecord.path("campos")) {
-                if (field.path("fim").asInt() <= 887) {
-                    fields.add(field.deepCopy());
+            ArrayNode campos = resultado.putArray("campos");
+            for (JsonNode campo : baseRecord.path("campos")) {
+                if (campo.path("fim").asInt() <= 887) {
+                    campos.add(campo.deepCopy());
                 }
             }
-            if (width(result) != 887) {
+            if (obterLargura(resultado) != 887) {
                 throw new IllegalArgumentException("Prefixo CT HDI divergente");
             }
-            fields.addObject()
+            campos.addObject()
                     .put("nome", "sufixoCT" + line.length())
                     .put("inicio", 888)
                     .put("fim", line.length())
                     .put("tipo", "TEXTO")
                     .put("action", "PRESERVE")
                     .put("policy", "PRESERVE");
-            return result;
+            return resultado;
         }
-        boolean legacy = "SA-TProcessamentoTipado1589Apolice".equals(layoutId)
-                && "IT".equals(baseRecord.path("codigo").asText()) && width == 896;
-        if (legacy && line.length() == 888) {
-            ArrayNode fields = result.putArray("campos");
-            int removed = 0;
-            for (JsonNode field : baseRecord.path("campos")) {
-                if ("fipe".equals(field.path("nome").asText()) && field.path("inicio").asInt() == 889
-                        && field.path("fim").asInt() == 896) {
-                    removed++;
+
+        boolean legado = "SA-TProcessamentoTipado1589Apolice".equals(layoutId)
+                && "IT".equals(baseRecord.path("codigo").asText()) && largura == 896;
+        if (legado && line.length() == 888) {
+            ArrayNode campos = resultado.putArray("campos");
+            int removido = 0;
+
+            for (JsonNode campo : baseRecord.path("campos")) {
+                if ("fipe".equals(campo.path("nome").asText()) && campo.path("inicio").asInt() == 889
+                        && campo.path("fim").asInt() == 896) {
+                    removido++;
                 } else {
-                    fields.add(field.deepCopy());
+                    campos.add(campo.deepCopy());
                 }
             }
-            if (removed == 1 && width(result) == 888) {
-                return result;
+            if (removido == 1 && obterLargura(resultado) == 888) {
+                return resultado;
             }
         }
-        if (line.length() == 898 && ((legacy && line.substring(896).isBlank())
-                || (hdi && line.startsWith("IT") && width == 896 && line.endsWith("  ")))) {
-            ObjectNode filler = ((ArrayNode) result.get("campos")).addObject();
-            filler.put("nome", "fillerFinal")
+        if (line.length() == 898 && ((legado && line.substring(896).isBlank())
+                || (isHdi && line.startsWith("IT") && largura == 896 && line.endsWith("  ")))) {
+            ObjectNode preenchimento = ((ArrayNode) resultado.get("campos")).addObject();
+            preenchimento.put("nome", "fillerFinal")
                     .put("inicio", 897)
                     .put("fim", 898)
                     .put("tipo", "TEXTO")
                     .put("action", "PRESERVE")
                     .put("policy", "PRESERVE");
-            return result;
+            return resultado;
         }
         throw new IllegalArgumentException("Comprimento divergente do layout posicional");
     }
@@ -169,7 +179,7 @@ public final class PositionalVariants {
         try {
             record(layoutId, baseRecord, line);
             return true;
-        } catch (IllegalArgumentException | ClassCastException e) {
+        } catch (IllegalArgumentException | ClassCastException excecao) {
             return false;
         }
     }
@@ -178,11 +188,12 @@ public final class PositionalVariants {
         return "SA-TProcessamentoTipado1589Apolice".equals(layoutId) && "?".equals(line);
     }
 
-    private static int width(JsonNode record) {
-        int width = 0;
-        for (JsonNode field : record.path("campos")) {
-            width = Math.max(width, field.path("fim").asInt());
+    private static int obterLargura(JsonNode registro) {
+        int largura = 0;
+        for (JsonNode campo : registro.path("campos")) {
+            largura = Math.max(largura, campo.path("fim").asInt());
         }
-        return width;
+
+        return largura;
     }
 }

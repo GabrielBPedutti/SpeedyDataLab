@@ -19,19 +19,19 @@ import static br.com.speedyofficer.datalab.model.Model.*;
 @RequestMapping("/api")
 public class BundleController {
 
-    private final BundleStore store;
-    private final CampaignEngine campaigns;
-    private final Validator validator;
+    private final BundleStore repositorioDePacotes;
+    private final CampaignEngine motorDeCampanhas;
+    private final Validator validadorDeCenarios;
 
-    public BundleController(Catalog catalog, BundleStore store, CampaignEngine campaigns) {
-        this.store = store;
-        this.campaigns = campaigns;
-        this.validator = new Validator(catalog);
+    public BundleController(Catalog catalogo, BundleStore repositorio, CampaignEngine campanhas) {
+        this.repositorioDePacotes = repositorio;
+        this.motorDeCampanhas = campanhas;
+        this.validadorDeCenarios = new Validator(catalogo);
     }
 
     @GetMapping("/bundles/{id}")
     public ScenarioBundle bundle(@PathVariable String id) throws IOException {
-        return store.load(id);
+        return repositorioDePacotes.load(id);
     }
 
     @GetMapping("/bundles/{id}/export")
@@ -39,25 +39,27 @@ public class BundleController {
         return ResponseEntity.ok()
                 .header("Content-Disposition", "attachment; filename=cenario-" + id + ".zip")
                 .contentType(MediaType.parseMediaType("application/zip"))
-                .body(store.zip(id));
+                .body(repositorioDePacotes.zip(id));
     }
 
     @PostMapping("/bundles/{id}/reduce")
     public ScenarioBundle reduce(@PathVariable String id) throws IOException {
-        ScenarioBundle b = store.load(id);
-        Set<String> codes = errorCodes(validator.validate(b, false));
-        if (codes.isEmpty()) {
+        ScenarioBundle pacote = repositorioDePacotes.load(id);
+        Set<String> codigos = reunirCodigosDeErro(validadorDeCenarios.validate(pacote, false));
+        if (codigos.isEmpty()) {
             throw new IllegalArgumentException("Nenhuma falha estatica para reduzir");
         }
-        ScenarioBundle reduced = campaigns.reduce(b.spec(),
-                candidate -> errorCodes(validator.validate(candidate, false)).containsAll(codes));
-        store.export(reduced);
-        return reduced;
+
+        ScenarioBundle reduzido = motorDeCampanhas.reduce(pacote.spec(),
+                candidato -> reunirCodigosDeErro(validadorDeCenarios.validate(candidato, false)).containsAll(codigos));
+        repositorioDePacotes.export(reduzido);
+        return reduzido;
     }
 
-    private Set<String> errorCodes(ValidationResult v) {
-        Set<String> codes = new TreeSet<>();
-        v.checks().stream().filter(c -> c.severity().equals("ERROR")).forEach(c -> codes.add(c.code()));
-        return codes;
+    private Set<String> reunirCodigosDeErro(ValidationResult validacao) {
+        Set<String> codigos = new TreeSet<>();
+        validacao.checks().stream().filter(verificacao -> verificacao.severity().equals("ERROR"))
+                .forEach(verificacao -> codigos.add(verificacao.code()));
+        return codigos;
     }
 }

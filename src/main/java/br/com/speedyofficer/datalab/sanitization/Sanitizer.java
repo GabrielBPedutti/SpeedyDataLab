@@ -31,9 +31,9 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.canonical;
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.policy;
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.retainedSensitive;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.normalizarNome;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.obterPolitica;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.isDadoSensivelPreservado;
 
 /** Selective pseudonymization. Source bytes and correspondence tables are never persisted. */
 public final class Sanitizer {
@@ -71,91 +71,100 @@ public final class Sanitizer {
     public record Result(List<Output> files, List<Change> report, List<String> warnings) {
     }
 
-    private final Catalog catalog;
-    private final ExportContracts exports = new ExportContracts();
-    private final Path rulesFile;
-    private final JsonSanitizer json;
-    private final XmlSanitizer xml;
-    private final BatchSanitizer batch;
-    private final ObservationSanitizer messages;
-    private final ExportSanitizer export;
+    private final Catalog catalogoDeContratos;
+    private final ExportContracts contratosDeExportacao = new ExportContracts();
+    private final Path arquivoDeRegras;
+    private final JsonSanitizer sanitizadorJson;
+    private final XmlSanitizer sanitizadorXml;
+    private final BatchSanitizer sanitizadorBatch;
+    private final ObservationSanitizer tratamentoDeMensagens;
+    private final ExportSanitizer sanitizadorDeExportacao;
 
-    public Sanitizer(Catalog catalog) {
-        this(catalog, Path.of(System.getProperty("speedy.sensitiveRules", "sensitive-rules.json")));
+    public Sanitizer(Catalog catalogo) {
+        this(catalogo, Path.of(System.getProperty("speedy.sensitiveRules", "sensitive-rules.json")));
     }
 
-    Sanitizer(Catalog catalog, Path rulesFile) {
-        this.catalog = catalog;
-        this.rulesFile = rulesFile;
-        this.json = new JsonSanitizer(catalog);
-        this.xml = new XmlSanitizer(catalog);
-        this.batch = new BatchSanitizer(catalog);
-        this.messages = new ObservationSanitizer(catalog, batch);
-        this.export = new ExportSanitizer(exports);
+    Sanitizer(Catalog catalogo, Path caminhoDasRegras) {
+        this.catalogoDeContratos = catalogo;
+        this.arquivoDeRegras = caminhoDasRegras;
+        this.sanitizadorJson = new JsonSanitizer(catalogo);
+        this.sanitizadorXml = new XmlSanitizer(catalogo);
+        this.sanitizadorBatch = new BatchSanitizer(catalogo);
+        this.tratamentoDeMensagens = new ObservationSanitizer(catalogo, sanitizadorBatch);
+        this.sanitizadorDeExportacao = new ExportSanitizer(contratosDeExportacao);
     }
 
     public Object description() {
-        SensitiveRules rules = SensitiveRules.load(catalog, rulesFile);
-        var root = Catalog.JSON.createObjectNode();
-        root.set("sensitiveRules", rules.description());
-        var contracts = root.putArray("contracts");
-        for (JsonNode c : catalog.inventory().path("contracts")) {
-            String id = c.path("id").asText();
-            var fields = contracts.addObject().put("id", id).putArray("fields");
-            for (JsonNode f : c.path("fields")) {
-                String name = f.path("name").asText();
-                String action = Objects.requireNonNullElse(rules.action("JSON", id, null, name, 0), policy(name));
-                fields.addObject()
-                        .put("name", name)
-                        .put("action", action)
-                        .put("sensitivePreserved", action.equals("PRESERVE") && retainedSensitive(name));
+        SensitiveRules regras = SensitiveRules.load(catalogoDeContratos, arquivoDeRegras);
+        var raiz = Catalog.JSON.createObjectNode();
+        raiz.set("sensitiveRules", regras.description());
+        var contratos = raiz.putArray("contracts");
+
+        for (JsonNode contratoJson : catalogoDeContratos.inventory().path("contracts")) {
+            String identificador = contratoJson.path("id").asText();
+            var campos = contratos.addObject().put("id", identificador).putArray("fields");
+
+            for (JsonNode campoCatalogo : contratoJson.path("fields")) {
+                String nome = campoCatalogo.path("name").asText();
+                String acao = Objects.requireNonNullElse(regras.action("JSON", identificador, null, nome, 0),
+                        obterPolitica(nome));
+                campos.addObject()
+                        .put("name", nome)
+                        .put("action", acao)
+                        .put("sensitivePreserved", acao.equals("PRESERVE") && isDadoSensivelPreservado(nome));
             }
         }
-        var layouts = root.putArray("layouts");
-        for (JsonNode l : catalog.layouts()) {
-            layouts.add(l.path("nome").asText());
+
+        var layouts = raiz.putArray("layouts");
+        for (JsonNode layoutCandidato : catalogoDeContratos.layouts()) {
+            layouts.add(layoutCandidato.path("nome").asText());
         }
-        var xml = root.putArray("xmlFields");
-        for (JsonNode f : catalog.xmlFields()) {
-            String name = f.path("name").asText();
+
+        var xml = raiz.putArray("xmlFields");
+        for (JsonNode campoCatalogo : catalogoDeContratos.xmlFields()) {
+            String nome = campoCatalogo.path("name").asText();
             xml.addObject()
-                    .put("name", name)
+                    .put("name", nome)
                     .put("action",
-                            Objects.requireNonNullElse(rules.action("XML", "SOAP-SA", null, name, 0), policy(name)));
+                            Objects.requireNonNullElse(regras.action("XML", "SOAP-SA", null, nome, 0),
+                                    obterPolitica(nome)));
         }
-        JsonNode profiles = exports.profiles().deepCopy();
-        for (JsonNode profile : profiles) {
-            profile.path("fields").fields().forEachRemaining(e -> {
-                String action = rules.action(profile.path("format").asText(), profile.path("id").asText(), null,
-                        e.getKey(), 0);
-                if (action != null) {
-                    ((ObjectNode) e.getValue()).put("action", action);
+
+        JsonNode perfis = contratosDeExportacao.profiles().deepCopy();
+        for (JsonNode perfil : perfis) {
+            perfil.path("fields").fields().forEachRemaining(itemDoMapa -> {
+                String acao = regras.action(perfil.path("format").asText(), perfil.path("id").asText(), null,
+                        itemDoMapa.getKey(), 0);
+                if (acao != null) {
+                    ((ObjectNode) itemDoMapa.getValue()).put("action", acao);
                 }
             });
         }
-        root.set("exportContracts", profiles);
-        try (var stream = Sanitizer.class.getResourceAsStream("/catalog/sanitizer-business-log.json")) {
-            root.set("businessLogContract", Catalog.JSON.readTree(stream));
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+        raiz.set("exportContracts", perfis);
+        try (var fluxo = Sanitizer.class.getResourceAsStream("/catalog/sanitizer-business-log.json")) {
+            raiz.set("businessLogContract", Catalog.JSON.readTree(fluxo));
+        } catch (IOException excecao) {
+            throw new IllegalStateException(excecao);
         }
-        try (var stream = Sanitizer.class.getResourceAsStream("/catalog/sanitizer-record13.json")) {
-            root.set("record13Variants", Catalog.JSON.readTree(stream));
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+
+        try (var fluxo = Sanitizer.class.getResourceAsStream("/catalog/sanitizer-record13.json")) {
+            raiz.set("record13Variants", Catalog.JSON.readTree(fluxo));
+        } catch (IOException excecao) {
+            throw new IllegalStateException(excecao);
         }
-        var specialized = root.putArray("record13Layouts");
-        Record13Layouts.LAYOUTS.stream().sorted().forEach(specialized::add);
-        root.putArray("textContracts").add(ObservationPolicy.CONTRACT).add("URL-Redacted");
-        root.put("literalPreservation", true);
-        root.set("transportAliases", Catalog.JSON.valueToTree(TransportUrl.aliases()));
-        root.put("warning",
+
+        var especializado = raiz.putArray("record13Layouts");
+        Record13Layouts.LAYOUTS.stream().sorted().forEach(especializado::add);
+        raiz.putArray("textContracts").add(ObservationPolicy.CONTRACT).add("URL-Redacted");
+        raiz.put("literalPreservation", true);
+        raiz.set("transportAliases", Catalog.JSON.valueToTree(TransportUrl.obterNomesAlternativos()));
+        raiz.put("warning",
                 "Sanitizacao seletiva: campos de risco e referencias preservados podem permitir reidentificacao. Nao e garantia de anonimato.");
-        return root;
+        return raiz;
     }
 
     public SensitiveRules snapshot() {
-        return SensitiveRules.load(catalog, rulesFile);
+        return SensitiveRules.load(catalogoDeContratos, arquivoDeRegras);
     }
 
     public Result sanitize(Request request) {
@@ -166,319 +175,359 @@ public final class Sanitizer {
         if (request.files() == null || request.files().isEmpty()) {
             throw new IllegalArgumentException("Selecione ao menos um arquivo");
         }
-        List<Change> report = new ArrayList<>();
-        SanitizationContext ctx = prepareContext(request, rules, report);
-        List<Output> out = new ArrayList<>();
-        for (int i = 0; i < request.files().size(); i++) {
-            out.add(sanitizeFile(request.files().get(i), ctx, i));
+
+        List<Change> relatorio = new ArrayList<>();
+        SanitizationContext contexto = prepararContexto(request, rules, relatorio);
+
+        List<Output> saida = new ArrayList<>();
+        for (int indice = 0; indice < request.files().size(); indice++) {
+            saida.add(sanitizarArquivo(request.files().get(indice), contexto, indice));
         }
-        return finish(ctx, out, report);
+
+        return finalizarResultado(contexto, saida, relatorio);
     }
 
-    private SanitizationContext prepareContext(Request request, SensitiveRules rules, List<Change> report) {
-        Set<String> known = new HashSet<>();
-        for (JsonNode p : exports.profiles()) {
-            p.path("fields").elements().forEachRemaining(f -> known.add(canonical(f.path("name").asText())));
+    private SanitizationContext prepararContexto(Request requisicao, SensitiveRules regras, List<Change> relatorio) {
+        Set<String> conhecido = new HashSet<>();
+        for (JsonNode perfilJson : contratosDeExportacao.profiles()) {
+            perfilJson.path("fields").elements().forEachRemaining(campoCatalogo -> conhecido
+                    .add(normalizarNome(campoCatalogo.path("name").asText())));
         }
-        for (JsonNode c : catalog.inventory().path("contracts")) {
-            for (JsonNode f : c.path("fields")) {
-                known.add(canonical(f.path("name").asText()));
+
+        for (JsonNode contratoJson : catalogoDeContratos.inventory().path("contracts")) {
+            for (JsonNode campoCatalogo : contratoJson.path("fields")) {
+                conhecido.add(normalizarNome(campoCatalogo.path("name").asText()));
             }
         }
-        for (JsonNode l : catalog.layouts()) {
-            for (JsonNode r : l.path("registros")) {
-                for (JsonNode f : r.path("campos")) {
-                    known.add(canonical(f.path("nome").asText()));
+
+        for (JsonNode layoutCandidato : catalogoDeContratos.layouts()) {
+            for (JsonNode registroCatalogo : layoutCandidato.path("registros")) {
+                for (JsonNode campoCatalogo : registroCatalogo.path("campos")) {
+                    conhecido.add(normalizarNome(campoCatalogo.path("nome").asText()));
                 }
             }
         }
-        for (JsonNode field : catalog.xmlFields()) {
-            known.add(canonical(field.path("name").asText()));
+
+        for (JsonNode campo : catalogoDeContratos.xmlFields()) {
+            conhecido.add(normalizarNome(campo.path("name").asText()));
         }
-        if (request.preserveFields() != null) {
-            for (String field : request.preserveFields()) {
-                if (!known.contains(canonical(field))) {
+
+        if (requisicao.preserveFields() != null) {
+            for (String campo : requisicao.preserveFields()) {
+                if (!conhecido.contains(normalizarNome(campo))) {
                     throw new IllegalArgumentException("Excecao de preservacao fora do catalogo");
                 }
             }
         }
-        Map<String, String> documentTypes = new HashMap<>();
-        if (request.documentTypes() != null) {
-            for (var item : request.documentTypes().entrySet()) {
-                String field = canonical(item.getKey()), kind = item.getValue();
-                if (!known.contains(field) || !policy(field).equals("DOCUMENT")
-                        || !Set.of("CPF", "CNPJ").contains(kind)) {
+
+        Map<String, String> tiposDocumento = new HashMap<>();
+        if (requisicao.documentTypes() != null) {
+            for (var item : requisicao.documentTypes().entrySet()) {
+                String campo = normalizarNome(item.getKey()), tipo = item.getValue();
+                if (!conhecido.contains(campo) || !obterPolitica(campo).equals("DOCUMENT")
+                        || !Set.of("CPF", "CNPJ").contains(tipo)) {
                     throw new IllegalArgumentException("Tipo de documento exige campo pessoal conhecido e CPF ou CNPJ");
                 }
-                if (field.contains("cpf") && !field.contains("cnpj") && !field.contains("cgc") && kind.equals("CNPJ")
-                        || field.contains("cnpj") && !field.contains("cpf") && kind.equals("CPF")) {
+                if (campo.contains("cpf") && !campo.contains("cnpj") && !campo.contains("cgc") && tipo.equals("CNPJ")
+                        || campo.contains("cnpj") && !campo.contains("cpf") && tipo.equals("CPF")) {
                     throw new IllegalArgumentException("Tipo de documento contradiz o campo");
                 }
-                documentTypes.put(field, kind);
+                tiposDocumento.put(campo, tipo);
             }
         }
-        Set<String> exceptions = new HashSet<>();
-        if (request.preserveFieldPaths() != null) {
-            for (String target : request.preserveFieldPaths()) {
-                int separator = target.indexOf(':');
-                if (separator < 1) {
+
+        Set<String> excecoes = new HashSet<>();
+        if (requisicao.preserveFieldPaths() != null) {
+            for (String alvo : requisicao.preserveFieldPaths()) {
+                int separador = alvo.indexOf(':');
+                if (separador < 1) {
                     throw new IllegalArgumentException("Excecao exige contrato:caminho exato");
                 }
-                JsonNode profile = exports.find(target.substring(0, separator));
-                if (profile == null || !profile.path("fields").has(target.substring(separator + 1))) {
+
+                JsonNode perfil = contratosDeExportacao.find(alvo.substring(0, separador));
+                if (perfil == null || !perfil.path("fields").has(alvo.substring(separador + 1))) {
                     throw new IllegalArgumentException("Excecao contextual fora do contrato");
                 }
-                exceptions.add(target);
+                excecoes.add(alvo);
             }
         }
-        SanitizationContext ctx = new SanitizationContext(request.preserveFields(), documentTypes, rules, messages,
-                (file, field, action, reason) -> report.add(new Change(file, field, action, reason)));
-        ctx.preserveFieldPaths.addAll(exceptions);
-        collectPersonTypes(request, ctx);
-        collectAccounts(request, ctx);
-        collectDocumentKinds(request, ctx);
-        return ctx;
+
+        // As coletas seguintes resolvem vínculos entre arquivos antes da primeira substituição.
+        SanitizationContext contexto = new SanitizationContext(requisicao.preserveFields(), tiposDocumento, regras,
+                tratamentoDeMensagens,
+                (arquivo, campo, acao, motivo) -> relatorio.add(new Change(arquivo, campo, acao, motivo)));
+        contexto.caminhosPreservados.addAll(excecoes);
+        coletarTiposPessoa(requisicao, contexto);
+        coletarContas(requisicao, contexto);
+        coletarTiposDocumento(requisicao, contexto);
+        return contexto;
     }
 
-    private Output sanitizeFile(Input input, SanitizationContext ctx, int i) {
-        if (input.contentBase64() == null) {
+    private Output sanitizarArquivo(Input entrada, SanitizationContext contexto, int indice) {
+        if (entrada.contentBase64() == null) {
             throw new IllegalArgumentException("Arquivo nao informado");
         }
         byte[] bytes;
         try {
-            bytes = Base64.getDecoder().decode(input.contentBase64());
-        } catch (Exception e) {
+            bytes = Base64.getDecoder().decode(entrada.contentBase64());
+        } catch (Exception excecao) {
             throw new IllegalArgumentException("Conteudo base64 invalido");
         }
 
-        Charset charset;
+        Charset codificacao;
         try {
-            charset = Charset.forName(input.encoding() == null ? "UTF-8" : input.encoding());
-        } catch (Exception e) {
+            codificacao = Charset.forName(entrada.encoding() == null ? "UTF-8" : entrada.encoding());
+        } catch (Exception excecao) {
             throw new IllegalArgumentException("Encoding invalido");
         }
-        if (!Set.of("UTF-8", "windows-1252", "ISO-8859-1").contains(charset.name())) {
+        if (!Set.of("UTF-8", "windows-1252", "ISO-8859-1").contains(codificacao.name())) {
             throw new IllegalArgumentException("Encoding nao suportado");
         }
-        String text = decode(bytes, charset);
-        if ("BATCH".equalsIgnoreCase(input.format()) && charset.equals(StandardCharsets.UTF_8)
-                && text.substring(text.startsWith("\uFEFF") ? 1 : 0).chars().anyMatch(c -> c > 127)) {
+
+        String texto = decodificar(bytes, codificacao);
+        if ("BATCH".equalsIgnoreCase(entrada.format()) && codificacao.equals(StandardCharsets.UTF_8)
+                && texto.substring(texto.startsWith("\uFEFF") ? 1 : 0).chars().anyMatch(candidato -> candidato > 127)) {
             throw new IllegalArgumentException(BatchDiagnostic.MULTIBYTE);
         }
-        String format = input.format() == null ? "" : input.format().toUpperCase(Locale.ROOT);
-        String sanitized;
-        ctx.observationLayout = input.layout();
-        ctx.contract = input.contract();
-        ctx.project = input.project();
-        ctx.patches = new ArrayList<>();
-        ctx.approvedBusinessLogValues.clear();
+
+        String formato = entrada.format() == null ? "" : entrada.format().toUpperCase(Locale.ROOT);
+        String sanitizado;
+        contexto.layoutDaObservacao = entrada.layout();
+        contexto.contratoAtual = entrada.contract();
+        contexto.projetoAtual = entrada.project();
+        contexto.edicoesDoLote = new ArrayList<>();
+        contexto.valoresDeLogAprovados.clear();
+
         try {
-            JsonNode profile = exports.find(input.contract());
-            sanitized = profile != null ? export.sanitize(text, format, profile, ctx, i) : switch (format) {
-                case "JSON" -> json.sanitize(text, input.contract(), ctx, i);
-                case "BATCH" -> batch.sanitize(text, input.layout(), ctx, i);
-                case "XML" -> xml.sanitize(text, ctx, i);
+            JsonNode perfil = contratosDeExportacao.find(entrada.contract());
+            sanitizado = perfil != null ? sanitizadorDeExportacao.sanitizar(texto, formato, perfil, contexto, indice)
+                    : switch (formato) {
+                case "JSON" -> sanitizadorJson.sanitizar(texto, entrada.contract(), contexto, indice);
+                case "BATCH" -> sanitizadorBatch.sanitizar(texto, entrada.layout(), contexto, indice);
+                case "XML" -> sanitizadorXml.sanitizar(texto, contexto, indice);
                 case "TEXT" -> {
-                    if ("URL-Redacted".equals(input.contract())) {
-                        String url = TransportUrl.sanitize(text);
-                        ctx.note(i, "conteudo.authority", "REPLACE", "TRANSPORT_AUTHORITY_ALIAS");
+                    if ("URL-Redacted".equals(entrada.contract())) {
+                        String url = TransportUrl.sanitizar(texto);
+                        contexto.registrarAlteracao(indice, "conteudo.authority", "REPLACE", "TRANSPORT_AUTHORITY_ALIAS");
                         yield url;
                     }
-                    if (ObservationPolicy.CONTRACT.equals(input.contract())) {
-                        yield messages.observation(text, ctx, i, "conteudo");
+                    if (ObservationPolicy.CONTRACT.equals(entrada.contract())) {
+                        yield tratamentoDeMensagens.observation(texto, contexto, indice, "conteudo");
                     }
-                    ctx.note(i, "conteudo", "REPLACE", "FREE_TEXT_CLEARED");
+                    contexto.registrarAlteracao(indice, "conteudo", "REPLACE", "FREE_TEXT_CLEARED");
                     yield "Conteudo textual removido na sanitizacao.";
                 }
                 default -> throw new IllegalArgumentException("Formato indisponivel");
             };
-        } catch (IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
+        } catch (IllegalArgumentException excecao) {
+            throw excecao;
+        } catch (Exception excecao) {
             throw new IllegalArgumentException("Estrutura invalida; arquivo nao sanitizado");
         }
-        if (!charset.newEncoder().canEncode(sanitized)) {
+        if (!codificacao.newEncoder().canEncode(sanitizado)) {
             throw new IllegalArgumentException("Substituicao nao representavel no encoding");
         }
-        if (format.equals("TEXT")) {
-            ctx.patches = text.equals(sanitized) ? List.of()
+        if (formato.equals("TEXT")) {
+            contexto.edicoesDoLote = texto.equals(sanitizado) ? List.of()
                     : Set.of(ObservationPolicy.CONTRACT, "URL-Redacted")
-                            .contains(input.contract() == null ? "" : input.contract())
-                                    ? LiteralPatcher.diff(text, sanitized)
-                                    : List.of(new LiteralPatcher.Patch(0, text.length(), sanitized));
+                            .contains(entrada.contract() == null ? "" : entrada.contract())
+                                    ? LiteralPatcher.diff(texto, sanitizado)
+                                    : List.of(new LiteralPatcher.Patch(0, texto.length(), sanitizado));
         }
-        List<Edit> edits = new ArrayList<>();
-        int charCursor = 0, byteCursor = 0;
-        for (var patch : ctx.patches.stream().sorted(Comparator.comparingInt(LiteralPatcher.Patch::start)).toList()) {
-            int startByte = byteCursor + text.substring(charCursor, patch.start()).getBytes(charset).length,
-                    endByte = startByte + text.substring(patch.start(), patch.end()).getBytes(charset).length;
-            edits.add(new Edit(i + 1, startByte, endByte, patch.replacement().getBytes(charset).length,
+
+        List<Edit> edicoes = new ArrayList<>();
+        int cursorCaracteres = 0, cursorBytes = 0;
+
+        for (var edicaoPontual : contexto.edicoesDoLote.stream()
+                .sorted(Comparator.comparingInt(LiteralPatcher.Patch::start)).toList()) {
+            int byteInicial = cursorBytes + texto.substring(cursorCaracteres,
+                    edicaoPontual.start()).getBytes(codificacao).length,
+                    byteFinal = byteInicial + texto.substring(edicaoPontual.start(),
+                            edicaoPontual.end()).getBytes(codificacao).length;
+            edicoes.add(new Edit(indice + 1, byteInicial, byteFinal,
+                    edicaoPontual.replacement().getBytes(codificacao).length,
                     "APPROVED_CONTENT_PATCH"));
-            charCursor = patch.end();
-            byteCursor = endByte;
+            cursorCaracteres = edicaoPontual.end();
+            cursorBytes = byteFinal;
         }
-        byte[] result = sanitized.getBytes(charset);
+
+        byte[] resultado = sanitizado.getBytes(codificacao);
         return new Output(
-                "sanitizado-" + (i + 1)
-                        + (Set.of("BATCH", "TEXT").contains(format) ? ".txt" : format.equals("XML") ? ".xml" : ".json"),
-                format, charset.name(), Base64.getEncoder().encodeToString(result), Synthetic.hash(result),
-                List.copyOf(edits));
+                "sanitizado-" + (indice + 1)
+                        + (Set.of("BATCH", "TEXT").contains(formato) ? ".txt" : formato.equals("XML") ? ".xml" : ".json"),
+                formato, codificacao.name(), Base64.getEncoder().encodeToString(resultado), Synthetic.hash(resultado),
+                List.copyOf(edicoes));
     }
 
-    private Result finish(SanitizationContext ctx, List<Output> out, List<Change> report) {
-        if (!ctx.documentErrors.isEmpty()) {
+    private Result finalizarResultado(SanitizationContext contexto, List<Output> saida, List<Change> relatorio) {
+        if (!contexto.errosDeDocumento.isEmpty()) {
             throw new IllegalArgumentException(
-                    "Documentos sem tipo/estrutura reconhecidos: " + String.join("; ", ctx.documentErrors)
+                    "Documentos sem tipo/estrutura reconhecidos: " + String.join("; ", contexto.errosDeDocumento)
                             + ". Confira a versão do contrato XML. O lote não foi exportado.");
         }
-        List<String> warnings = new ArrayList<>(List.of(
+
+        List<String> avisos = new ArrayList<>(List.of(
                 "Sanitizacao seletiva, sem garantia de anonimato. Referencias, CEP, datas de nascimento e caracteristicas do risco sao preservados quando presentes e listados no relatorio.",
                 "Os originais e a tabela de correspondencia nao sao gravados pela aplicacao. Repeticoes no mesmo lote recebem a mesma substituicao; lotes separados usam aleatoriedade independente.",
                 "As politicas iniciais sao classificacoes explicitas por nome de campo; exigem revisao por produto antes do uso externo. A ferramenta nao certifica aceite no runtime."));
-        long fillers = report.stream().filter(c -> c.reason().equals("NONEMPTY_FILLER_PRESERVED")).count();
-        if (fillers > 0) {
-            warnings.add("Conteudo de " + fillers
+        long preenchimentos = relatorio.stream().filter(alteracao ->
+                alteracao.reason().equals("NONEMPTY_FILLER_PRESERVED")).count();
+        if (preenchimentos > 0) {
+            avisos.add("Conteudo de " + preenchimentos
                     + " campos filler preservado sem sanitizacao; pode conter dados pessoais.");
         }
-        if (report.stream().anyMatch(c -> c.reason().equals("LITERAL_BATCH_MARKER_PRESERVED"))) {
-            warnings.add(
+        if (relatorio.stream().anyMatch(alteracao -> alteracao.reason().equals("LITERAL_BATCH_MARKER_PRESERVED"))) {
+            avisos.add(
                     "Linha isolada com ? preservada. Nao e um registro do layout; confira antes de processar a massa.");
         }
-        return new Result(List.copyOf(out), List.copyOf(report), List.copyOf(warnings));
+
+        return new Result(List.copyOf(saida), List.copyOf(relatorio), List.copyOf(avisos));
     }
 
-    private String personKind(String type) {
-        return switch (type) {
+    private String identificarTipoPessoa(String tipo) {
+        return switch (tipo) {
             case "1", "F" -> "CPF";
             case "2", "J" -> "CNPJ";
             default -> null;
         };
     }
 
-    private void collectDocumentKinds(Request request, SanitizationContext ctx) {
-        for (int i = 0; i < request.files().size(); i++) {
-            Input input = request.files().get(i);
-            if (!Set.of("JSON", "XML").contains(input.format())) {
+    private void coletarTiposDocumento(Request requisicao, SanitizationContext contexto) {
+        for (int indice = 0; indice < requisicao.files().size(); indice++) {
+            Input entrada = requisicao.files().get(indice);
+            if (!Set.of("JSON", "XML").contains(entrada.format())) {
                 continue;
             }
+
             try {
-                String text = decode(Base64.getDecoder().decode(input.contentBase64()),
-                        Charset.forName(input.encoding() == null ? "UTF-8" : input.encoding()));
-                if (input.format().equals("JSON")) {
+                String texto = decodificar(Base64.getDecoder().decode(entrada.contentBase64()),
+                        Charset.forName(entrada.encoding() == null ? "UTF-8" : entrada.encoding()));
+                if (entrada.format().equals("JSON")) {
                     if (!Set.of("ACHDI-CotacaoRequest", "AC-PropostaRequest")
-                            .contains(input.contract() == null ? "" : input.contract())) {
+                            .contains(entrada.contract() == null ? "" : entrada.contract())) {
                         continue;
                     }
-                    JsonNode root = Catalog.JSON.readTree(text.startsWith("\uFEFF") ? text.substring(1) : text);
-                    if ("ACHDI-CotacaoRequest".equals(input.contract())) {
-                        ctx.documentKind(i, "NumeroDocumento", personKind(root.path("CodigoTipoPessoa").asText()));
+
+                    JsonNode raiz = Catalog.JSON.readTree(texto.startsWith("\uFEFF") ? texto.substring(1) : texto);
+                    if ("ACHDI-CotacaoRequest".equals(entrada.contract())) {
+                        contexto.registrarTipoDeDocumento(indice, "NumeroDocumento",
+                                identificarTipoPessoa(raiz.path("CodigoTipoPessoa").asText()));
                     }
-                    if ("AC-PropostaRequest".equals(input.contract())) {
-                        String first = personKind(root.path("TipoPessoa10").asText()),
-                                second = personKind(root.path("TipoPessoaSegurado05").asText());
-                        if (first != null && second != null && !first.equals(second)) {
+                    if ("AC-PropostaRequest".equals(entrada.contract())) {
+                        String primeiro = identificarTipoPessoa(raiz.path("TipoPessoa10").asText()),
+                                segundo = identificarTipoPessoa(raiz.path("TipoPessoaSegurado05").asText());
+                        if (primeiro != null && segundo != null && !primeiro.equals(segundo)) {
                             throw new IllegalArgumentException("Indicadores PF/PJ conflitantes no pedido");
                         }
-                        ctx.documentKind(i, "NumeroCPFCGC10", first == null ? second : first);
+                        contexto.registrarTipoDeDocumento(indice, "NumeroCPFCGC10", primeiro == null ? segundo : primeiro);
                     }
                 } else {
-                    Document doc = XmlPayloadReader.parse(text);
-                    Element root = doc.getDocumentElement();
-                    if (!"xmlEntrada".equals(root.getLocalName() == null ? root.getTagName() : root.getLocalName())) {
+                    Document documento = XmlPayloadReader.interpretar(texto);
+                    Element raiz = documento.getDocumentElement();
+                    if (!"xmlEntrada".equals(raiz.getLocalName() == null ? raiz.getTagName() : raiz.getLocalName())) {
                         continue;
                     }
-                    NodeList first = root.getElementsByTagNameNS("*", "tipoPessoa10"),
-                            second = root.getElementsByTagNameNS("*", "tipoPessoaSegurado05");
-                    String kind = first.getLength() == 1 ? personKind(first.item(0).getTextContent()) : null,
-                            other = second.getLength() == 1 ? personKind(second.item(0).getTextContent()) : null;
-                    if (kind != null && other != null && !kind.equals(other)) {
+
+                    NodeList primeiro = raiz.getElementsByTagNameNS("*", "tipoPessoa10"),
+                            segundo = raiz.getElementsByTagNameNS("*", "tipoPessoaSegurado05");
+                    String tipo = primeiro.getLength() == 1
+                            ? identificarTipoPessoa(primeiro.item(0).getTextContent()) : null,
+                            outro = segundo.getLength() == 1 ? identificarTipoPessoa(segundo.item(0).getTextContent()) : null;
+                    if (tipo != null && outro != null && !tipo.equals(outro)) {
                         throw new IllegalArgumentException("Indicadores PF/PJ conflitantes no XML");
                     }
-                    ctx.documentKind(i, "xmlEntrada.registro10SeguradoI.numeroCPFCGC10", kind == null ? other : kind);
+                    contexto.registrarTipoDeDocumento(indice, "xmlEntrada.registro10SeguradoI.numeroCPFCGC10", tipo == null
+                            ? outro : tipo);
                 }
-            } catch (IllegalArgumentException e) {
-                throw e;
-            } catch (Exception e) {
+            } catch (IllegalArgumentException excecao) {
+                throw excecao;
+            } catch (Exception excecao) {
                 throw new IllegalArgumentException("Estrutura de documento invalida; valores nao expostos");
             }
         }
     }
 
-    private void collectAccounts(Request request, SanitizationContext ctx) {
-        for (Input input : request.files()) {
-            if (input.format().equals("BATCH") && BatchSanitizer.hasCtBankFields(input.layout())) {
-                ctx.bankAccounts.collectCtAccounts(decode(Base64.getDecoder().decode(input.contentBase64()),
-                        Charset.forName(input.encoding() == null ? "UTF-8" : input.encoding())));
+    private void coletarContas(Request requisicao, SanitizationContext contexto) {
+        for (Input entrada : requisicao.files()) {
+            if (entrada.format().equals("BATCH") && BatchSanitizer.hasCamposBancariosCt(entrada.layout())) {
+                contexto.contasBancarias.collectCtAccounts(decodificar(Base64.getDecoder().decode(entrada.contentBase64()),
+                        Charset.forName(entrada.encoding() == null ? "UTF-8" : entrada.encoding())));
                 continue;
             }
-            JsonNode profile = exports.find(input.contract());
-            if (profile == null || !profile.path("id")
+
+            JsonNode perfil = contratosDeExportacao.find(entrada.contract());
+            if (perfil == null || !perfil.path("id")
                     .asText()
                     .matches("AC-PropostaRequest|AC-HDIFamily-Multicalculo|ACHDI-SOAP-.*")) {
                 continue;
             }
+
             try {
-                String text = decode(Base64.getDecoder().decode(input.contentBase64()),
-                        Charset.forName(input.encoding() == null ? "UTF-8" : input.encoding()));
-                if (input.format().equals("JSON")) {
-                    ctx.bankAccounts
-                            .collect(Catalog.JSON.readTree(text.startsWith("\uFEFF") ? text.substring(1) : text));
-                } else if (input.format().equals("XML")) {
-                    ctx.bankAccounts.collect(XmlPayloadReader.parse(text));
+                String texto = decodificar(Base64.getDecoder().decode(entrada.contentBase64()),
+                        Charset.forName(entrada.encoding() == null ? "UTF-8" : entrada.encoding()));
+                if (entrada.format().equals("JSON")) {
+                    contexto.contasBancarias
+                            .collect(Catalog.JSON.readTree(texto.startsWith("\uFEFF") ? texto.substring(1) : texto));
+                } else if (entrada.format().equals("XML")) {
+                    contexto.contasBancarias.collect(XmlPayloadReader.interpretar(texto));
                 }
-            } catch (IllegalArgumentException e) {
-                throw e;
-            } catch (Exception e) {
+            } catch (IllegalArgumentException excecao) {
+                throw excecao;
+            } catch (Exception excecao) {
                 throw new IllegalArgumentException("Estrutura bancaria invalida; valores nao expostos");
             }
         }
     }
 
-    private void collectPersonTypes(Request request, SanitizationContext ctx) {
-        for (Input input : request.files()) {
-            if ("BATCH".equalsIgnoreCase(input.format()) && input.layout() != null
-                    && Record13Layouts.LAYOUTS.contains(input.layout())) {
-                if (input.contentBase64() == null) {
+    private void coletarTiposPessoa(Request requisicao, SanitizationContext contexto) {
+        for (Input entrada : requisicao.files()) {
+            if ("BATCH".equalsIgnoreCase(entrada.format()) && entrada.layout() != null
+                    && Record13Layouts.LAYOUTS.contains(entrada.layout())) {
+                if (entrada.contentBase64() == null) {
                     throw new IllegalArgumentException("Arquivo nao informado");
                 }
-                String text = decode(Base64.getDecoder().decode(input.contentBase64()),
-                        Charset.forName(input.encoding() == null ? "UTF-8" : input.encoding()));
-                if (text.startsWith("\uFEFF")) {
-                    text = text.substring(1);
+
+                String texto = decodificar(Base64.getDecoder().decode(entrada.contentBase64()),
+                        Charset.forName(entrada.encoding() == null ? "UTF-8" : entrada.encoding()));
+                if (texto.startsWith("\uFEFF")) {
+                    texto = texto.substring(1);
                 }
-                JsonNode record = null;
-                for (JsonNode r : catalog.layout(input.layout()).path("registros")) {
-                    if (r.path("codigo").asText().equals("05")) {
-                        record = r;
+
+                JsonNode registro = null;
+                for (JsonNode registroCatalogo : catalogoDeContratos.layout(entrada.layout()).path("registros")) {
+                    if (registroCatalogo.path("codigo").asText().equals("05")) {
+                        registro = registroCatalogo;
                     }
                 }
-                if (record == null) {
+                if (registro == null) {
                     continue;
                 }
-                int width = 0;
-                for (JsonNode f : record.path("campos")) {
-                    width = Math.max(width, f.path("fim").asInt());
+
+                int largura = 0;
+                for (JsonNode campoCatalogo : registro.path("campos")) {
+                    largura = Math.max(largura, campoCatalogo.path("fim").asInt());
                 }
-                for (String line : text.split("\\r\\n|\\r|\\n")) {
-                    if (line.startsWith("05") && line.length() == width) {
-                        String type = line.substring(251, 252);
-                        ctx.personTypes
-                                .computeIfAbsent(input.layout() + ":" + line.substring(2, 14), k -> new HashSet<>())
-                                .add(type.equals("1") ? "F" : type.equals("2") ? "J" : "UNKNOWN");
+
+                for (String linha : texto.split("\\r\\n|\\r|\\n")) {
+                    if (linha.startsWith("05") && linha.length() == largura) {
+                        String tipo = linha.substring(251, 252);
+                        contexto.tiposDePessoa
+                                .computeIfAbsent(entrada.layout() + ":" + linha.substring(2, 14), chave -> new HashSet<>())
+                                .add(tipo.equals("1") ? "F" : tipo.equals("2") ? "J" : "UNKNOWN");
                     }
                 }
             }
         }
     }
 
-    private static String decode(byte[] bytes, Charset charset) {
+    private static String decodificar(byte[] bytes, Charset codificacao) {
         try {
-            return charset.newDecoder()
+            return codificacao.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes))
                     .toString();
-        } catch (Exception e) {
+        } catch (Exception excecao) {
             throw new IllegalArgumentException("Bytes incompatíveis com encoding informado");
         }
     }

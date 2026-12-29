@@ -14,301 +14,327 @@ import java.util.Map;
 import java.util.TreeSet;
 
 import static br.com.speedyofficer.datalab.generation.PayloadConventions.OPERATIONS;
-import static br.com.speedyofficer.datalab.generation.PayloadConventions.contains;
-import static br.com.speedyofficer.datalab.generation.PayloadConventions.saBatchProposal;
+import static br.com.speedyofficer.datalab.generation.PayloadConventions.contemOpcao;
+import static br.com.speedyofficer.datalab.generation.PayloadConventions.formatarPropostaBatchSa;
 import static br.com.speedyofficer.datalab.model.Model.ScenarioSpec;
 
 final class BasePayloads {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    BasePayloads(Catalog catalog) {
-        this.catalog = catalog;
+    BasePayloads(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
-    private static final Map<String, String> INSURER = Map.of("SA", "1589", "ACSA", "1589", "ACAllianz", "5177",
+    private static final Map<String, String> SEGURADORA = Map.of("SA", "1589", "ACSA", "1589", "ACAllianz", "5177",
             "ACHDI", "6572", "ACZurich", "6203");
 
-    Map<String, Object> identity(ScenarioSpec s, Synthetic r) {
-        Map<String, Object> x = new LinkedHashMap<>();
-        x.put("name", r.name("insured"));
-        x.put("cpf", r.cpf("insured"));
-        x.put("proposal",
-                s.product().equals("SA") && s.channel().equals("BATCH")
-                        ? saBatchProposal(
-                                s.options().getOrDefault("proposal", "0" + r.digits("proposal", 11)).toString())
-                        : "8" + r.digits("proposal", 11));
-        x.put("autocomparaProposal", "7" + r.digits("ac-proposal", 9));
-        x.put("policyNumber", String.valueOf(s.options().getOrDefault("policyNumber", r.digits("policy", 6))));
-        x.put("branch", String.valueOf(s.options().getOrDefault("branch", "001")));
-        if (!x.get("branch").toString().matches("\\d{3}") || !x.get("policyNumber").toString().matches("\\d{6}")) {
+    Map<String, Object> montarIdentidade(ScenarioSpec especificacao, Synthetic dadosSinteticos) {
+        Map<String, Object> valoresResolvidos = new LinkedHashMap<>();
+        valoresResolvidos.put("name", dadosSinteticos.name("insured"));
+        valoresResolvidos.put("cpf", dadosSinteticos.cpf("insured"));
+        valoresResolvidos.put("proposal",
+                especificacao.product().equals("SA") && especificacao.channel().equals("BATCH")
+                        ? formatarPropostaBatchSa(
+                                especificacao.options().getOrDefault("proposal", "0"
+                                        + dadosSinteticos.digits("proposal", 11)).toString())
+                        : "8" + dadosSinteticos.digits("proposal", 11));
+        valoresResolvidos.put("autocomparaProposal", "7" + dadosSinteticos.digits("ac-proposal", 9));
+        valoresResolvidos.put("policyNumber", String.valueOf(especificacao.options().getOrDefault("policyNumber",
+                dadosSinteticos.digits("policy", 6))));
+        valoresResolvidos.put("branch", String.valueOf(especificacao.options().getOrDefault("branch", "001")));
+        if (!valoresResolvidos.get("branch").toString().matches("\\d{3}")
+                || !valoresResolvidos.get("policyNumber").toString().matches("\\d{6}")) {
             throw new IllegalArgumentException("branch exige 3 digitos; policyNumber exige 6");
         }
-        x.put("portfolio", "904");
-        x.put("previousPolicy", s.options().getOrDefault("existingPolicy", ""));
-        if (s.product().equals("SA") && s.channel().equals("BATCH")) {
-            x.put("paymentCode", s.options().getOrDefault("paymentCode", "05"));
+        valoresResolvidos.put("portfolio", "904");
+        valoresResolvidos.put("previousPolicy", especificacao.options().getOrDefault("existingPolicy", ""));
+        if (especificacao.product().equals("SA") && especificacao.channel().equals("BATCH")) {
+            valoresResolvidos.put("paymentCode", especificacao.options().getOrDefault("paymentCode", "05"));
         }
-        x.put("policyFull", "04." + x.get("branch") + ".904." + x.get("policyNumber"));
-        x.put("insurer", INSURER.get(s.product()));
-        x.put("requestInsurer",
+        valoresResolvidos.put("policyFull", "04." + valoresResolvidos.get("branch") + ".904."
+                + valoresResolvidos.get("policyNumber"));
+        valoresResolvidos.put("insurer", SEGURADORA.get(especificacao.product()));
+        valoresResolvidos.put("requestInsurer",
                 Map.of("SA", "0142", "ACSA", "0142", "ACAllianz", "0002", "ACHDI", "0046", "ACZurich", "0107")
-                        .get(s.product()));
-        x.put("productCode", "0904");
-        x.put("package", s.product().equals("SA") ? (s.profile().equals("RCF") ? "6" : "1") : "0001");
-        int count = intOption(s, "installments", 1, 1, 12);
-        long premium = longOption(s, "premiumCents", 100000, 1, 1000000000L);
-        long iof = premium * 738L / 10000L;
-        x.put("installments", count);
-        x.put("premiumCents", premium);
-        x.put("iofCents", iof);
-        x.put("totalCents", premium + iof);
-        x.put("commissionCents", premium / 10);
-        x.put("startDate", s.referenceDate().toString());
-        x.put("endDate", s.referenceDate().plusYears(1).toString());
-        x.put("birthDate", s.referenceDate().minusYears(35).toString());
-        x.put("plate", "TST" + r.digits("plate", 4));
-        x.put("chassis", "9BWZZZ" + r.digits("chassis", 11));
-        x.put("fipe", String.valueOf(s.options().getOrDefault("fipe", "0053401")));
-        x.put("postalCode", "01310100");
-        return x;
+                        .get(especificacao.product()));
+        valoresResolvidos.put("productCode", "0904");
+        valoresResolvidos.put("package", especificacao.product().equals("SA")
+                ? (especificacao.profile().equals("RCF") ? "6" : "1") : "0001");
+        int quantidade = lerOpcaoInteira(especificacao, "installments", 1, 1, 12);
+        long premio = lerOpcaoLonga(especificacao, "premiumCents", 100000, 1, 1000000000L);
+        long iof = premio * 738L / 10000L;
+        valoresResolvidos.put("installments", quantidade);
+        valoresResolvidos.put("premiumCents", premio);
+        valoresResolvidos.put("iofCents", iof);
+        valoresResolvidos.put("totalCents", premio + iof);
+        valoresResolvidos.put("commissionCents", premio / 10);
+        valoresResolvidos.put("startDate", especificacao.referenceDate().toString());
+        valoresResolvidos.put("endDate", especificacao.referenceDate().plusYears(1).toString());
+        valoresResolvidos.put("birthDate", especificacao.referenceDate().minusYears(35).toString());
+        valoresResolvidos.put("plate", "TST" + dadosSinteticos.digits("plate", 4));
+        valoresResolvidos.put("chassis", "9BWZZZ" + dadosSinteticos.digits("chassis", 11));
+        valoresResolvidos.put("fipe", String.valueOf(especificacao.options().getOrDefault("fipe", "0053401")));
+        valoresResolvidos.put("postalCode", "01310100");
+        return valoresResolvidos;
     }
 
-    private static int intOption(ScenarioSpec s, String key, int def, int min, int max) {
-        long n = longOption(s, key, def, min, max);
-        return (int) n;
+    private static int lerOpcaoInteira(ScenarioSpec especificacao, String chave, int definicao, int minimo, int maximo) {
+        long numero = lerOpcaoLonga(especificacao, chave, definicao, minimo, maximo);
+        return (int) numero;
     }
 
     // UsrvSantanderAuto filters long records by '050', then reads Copy(line,3,12).
-    private static long longOption(ScenarioSpec s, String key, long def, long min, long max) {
-        long n;
+    private static long lerOpcaoLonga(ScenarioSpec especificacao, String chave, long definicao, long minimo, long maximo) {
+        long numero;
         try {
-            n = Long.parseLong(s.options().getOrDefault(key, def).toString());
-        } catch (Exception e) {
-            throw new IllegalArgumentException("Opcao invalida: " + key);
+            numero = Long.parseLong(especificacao.options().getOrDefault(chave, definicao).toString());
+        } catch (Exception excecao) {
+            throw new IllegalArgumentException("Opcao invalida: " + chave);
         }
-        if (n < min || n > max) {
-            throw new IllegalArgumentException(key + " fora dos limites");
+        if (numero < minimo || numero > maximo) {
+            throw new IllegalArgumentException(chave + " fora dos limites");
         }
-        return n;
+
+        return numero;
     }
 
-    Map<String, Object> jsonFields(String contract, ScenarioSpec s, Map<String, Object> r, String movement) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        for (JsonNode field : catalog.fields(contract)) {
-            String name = field.path("name").asText();
-            Object value = logical(field, s, r, movement);
-            out.put(name, value);
+    Map<String, Object> montarCamposJson(String contrato, ScenarioSpec especificacao, Map<String,
+            Object> valoresResolvidos,
+            String movimento) {
+        Map<String, Object> saida = new LinkedHashMap<>();
+        for (JsonNode campo : catalogoDeContratos.fields(contrato)) {
+            String nome = campo.path("name").asText();
+            Object valor = resolverValorLogico(campo, especificacao, valoresResolvidos, movimento);
+            saida.put(nome, valor);
         }
-        if (contract.equals("PropostaRequest")) {
-            List<Map<String, Object>> installments = new ArrayList<>();
-            int n = ((Number) r.get("installments")).intValue();
-            long prem = ((Number) r.get("premiumCents")).longValue(), iof = ((Number) r.get("iofCents")).longValue();
-            for (int i = 0; i < n; i++) {
-                Map<String, Object> p = jsonFields("PropostaParcelaRequest", s, r, movement);
-                long pp = prem / n + (i < prem % n ? 1 : 0), pi = iof / n + (i < iof % n ? 1 : 0);
-                p.put("NumeroParcelaProposta15", String.format("%04d", i + 1));
-                p.put("DataVencimento15", LocalDate.parse(r.get("startDate").toString()).plusMonths(i).toString());
-                p.put("ValorPremioLiquido15", pp);
-                p.put("ValorIOF15", pi);
-                p.put("ValorTotalParcela15", pp + pi);
-                applyRequestOverrides(p, "PropostaParcelaRequest", s, i + 1);
-                installments.add(p);
+        if (contrato.equals("PropostaRequest")) {
+            List<Map<String, Object>> parcelas = new ArrayList<>();
+            int quantidadeParcelas = ((Number) valoresResolvidos.get("installments")).intValue();
+            long premio = ((Number) valoresResolvidos.get("premiumCents")).longValue(), iof =
+                    ((Number) valoresResolvidos.get("iofCents")).longValue();
+            for (int indice = 0; indice < quantidadeParcelas; indice++) {
+                Map<String, Object> parcela = montarCamposJson("PropostaParcelaRequest", especificacao, valoresResolvidos,
+                        movimento);
+                long premioParcela = premio / quantidadeParcelas + (indice < premio % quantidadeParcelas ? 1 : 0),
+                        iofParcela = iof / quantidadeParcelas + (indice < iof % quantidadeParcelas ? 1 : 0);
+                parcela.put("NumeroParcelaProposta15", String.format("%04d", indice + 1));
+                parcela.put("DataVencimento15", LocalDate.parse(valoresResolvidos.get("startDate").toString()).plusMonths(indice).toString());
+                parcela.put("ValorPremioLiquido15", premioParcela);
+                parcela.put("ValorIOF15", iofParcela);
+                parcela.put("ValorTotalParcela15", premioParcela + iofParcela);
+                aplicarPersonalizacoesDaRequisicao(parcela, "PropostaParcelaRequest", especificacao, indice + 1);
+                parcelas.add(parcela);
             }
-            out.put("ListaParcelas", installments);
-            List<Map<String, Object>> coverage = new ArrayList<>();
-            for (String code : s.profile().equals("RCF") ? List.of("002", "003") : List.of("001", "002", "003")) {
-                Map<String, Object> p = jsonFields("PropostaCoberturaRequest", s, r, movement);
-                p.put("CodigoCoberturaSeguro50", code);
-                p.put("ValorSeguradoCobertura50",
-                        Long.parseLong(r
-                                .getOrDefault(code.equals("002") ? "materialLimitCents" : "bodilyLimitCents", 10000000L)
+            saida.put("ListaParcelas", parcelas);
+            List<Map<String, Object>> coberturas = new ArrayList<>();
+
+            for (String codigo : especificacao.profile().equals("RCF") ? List.of("002", "003")
+                    : List.of("001", "002", "003")) {
+                Map<String, Object> cobertura = montarCamposJson("PropostaCoberturaRequest", especificacao,
+                        valoresResolvidos, movimento);
+                cobertura.put("CodigoCoberturaSeguro50", codigo);
+                cobertura.put("ValorSeguradoCobertura50",
+                        Long.parseLong(valoresResolvidos
+                                .getOrDefault(codigo.equals("002") ? "materialLimitCents" : "bodilyLimitCents", 10000000L)
                                 .toString()));
-                applyRequestOverrides(p, "PropostaCoberturaRequest", s, coverage.size() + 1);
-                coverage.add(p);
+                aplicarPersonalizacoesDaRequisicao(cobertura, "PropostaCoberturaRequest", especificacao,
+                        coberturas.size() + 1);
+                coberturas.add(cobertura);
             }
-            out.put("ListaCoberturas", coverage);
+            saida.put("ListaCoberturas", coberturas);
         }
-        for (var override : s.overrides().entrySet()) {
-            if (override.getKey().startsWith("request.") || override.getKey().startsWith("batch.")
-                    || override.getKey().startsWith("xml.")) {
+
+        for (var personalizacao : especificacao.overrides().entrySet()) {
+            if (personalizacao.getKey().startsWith("request.") || personalizacao.getKey().startsWith("batch.")
+                    || personalizacao.getKey().startsWith("xml.")) {
                 continue;
             }
-            if (!out.containsKey(override.getKey())) {
-                if (contract.equals("PropostaRequest")) {
-                    throw new IllegalArgumentException("Override desconhecido: " + override.getKey());
+            if (!saida.containsKey(personalizacao.getKey())) {
+                if (contrato.equals("PropostaRequest")) {
+                    throw new IllegalArgumentException("Override desconhecido: " + personalizacao.getKey());
                 }
                 continue;
             }
-            out.put(override.getKey(), override.getValue());
+            saida.put(personalizacao.getKey(), personalizacao.getValue());
         }
-        applyRequestOverrides(out, contract, s, 0);
-        return out;
+        aplicarPersonalizacoesDaRequisicao(saida, contrato, especificacao, 0);
+        return saida;
     }
 
-    private void applyRequestOverrides(Map<String, Object> data, String contract, ScenarioSpec s, int occurrence) {
-        for (String prefix : occurrence > 0
-                ? List.of("request." + contract + ".*.", "request." + contract + "." + occurrence + ".")
-                : List.of("request." + contract + ".")) {
-            for (var entry : s.overrides().entrySet()) {
-                if (entry.getKey().startsWith(prefix)) {
-                    String key = entry.getKey().substring(prefix.length());
-                    if (occurrence == 0 && key.contains(".")) {
+    private void aplicarPersonalizacoesDaRequisicao(Map<String, Object> dados, String contrato,
+            ScenarioSpec especificacao, int ocorrencia) {
+        for (String prefixo : ocorrencia > 0
+                ? List.of("request." + contrato + ".*.", "request." + contrato + "." + ocorrencia + ".")
+                : List.of("request." + contrato + ".")) {
+            for (var entrada : especificacao.overrides().entrySet()) {
+                if (entrada.getKey().startsWith(prefixo)) {
+                    String chave = entrada.getKey().substring(prefixo.length());
+                    if (ocorrencia == 0 && chave.contains(".")) {
                         continue;
                     }
-                    if (!data.containsKey(key)) {
-                        throw new IllegalArgumentException("Campo desconhecido: " + entry.getKey());
+                    if (!dados.containsKey(chave)) {
+                        throw new IllegalArgumentException("Campo desconhecido: " + entrada.getKey());
                     }
-                    Object value = entry.getValue();
-                    for (JsonNode f : catalog.fields(contract)) {
-                        if (f.path("name").asText().equals(key) && value != null) {
-                            String type = f.path("type").asText();
-                            if (List.of("Long", "Integer").contains(type)) {
-                                value = Long.parseLong(value.toString());
-                            } else if (List.of("Double", "BigDecimal").contains(type)) {
-                                value = new java.math.BigDecimal(value.toString());
-                            } else if (type.equals("String")) {
-                                value = value.toString();
+
+                    Object valor = entrada.getValue();
+                    for (JsonNode campoCatalogo : catalogoDeContratos.fields(contrato)) {
+                        if (campoCatalogo.path("name").asText().equals(chave) && valor != null) {
+                            String tipo = campoCatalogo.path("type").asText();
+                            if (List.of("Long", "Integer").contains(tipo)) {
+                                valor = Long.parseLong(valor.toString());
+                            } else if (List.of("Double", "BigDecimal").contains(tipo)) {
+                                valor = new java.math.BigDecimal(valor.toString());
+                            } else if (tipo.equals("String")) {
+                                valor = valor.toString();
                             }
                         }
                     }
-                    data.put(key, value);
+                    dados.put(chave, valor);
                 }
             }
         }
     }
 
-    private Object logical(JsonNode f, ScenarioSpec s, Map<String, Object> r, String movement) {
-        String key = f.path("name").asText(), n = Synthetic.normalized(key);
-        String typ = f.path("type").asText();
-        Object v = null;
-        if (typ.startsWith("List")) {
+    private Object resolverValorLogico(JsonNode campoCatalogo, ScenarioSpec especificacao, Map<String,
+            Object> valoresResolvidos, String movimento) {
+        String chave = campoCatalogo.path("name").asText(), chaveNormalizada = Synthetic.normalized(chave);
+        String tipo = campoCatalogo.path("type").asText();
+        Object valor = null;
+        if (tipo.startsWith("List")) {
             return new ArrayList<>();
         }
-        if (n.startsWith("indicador")) {
-            v = "N";
-        } else if (n.equals("cnpjfopa") || n.equals("cnpjfopa27")) {
-            v = "";
-        } else if (n.contains("nome") || n.contains("razaosocial")) {
-            v = r.get("name");
-        } else if (n.contains("cpf") && !n.contains("cnpj") && (n.contains("condutor") || n.contains("conjuge"))) {
-            v = new Synthetic(s.seed()).cpf(n);
-        } else if (n.equals("numerodocumentocondutor")) {
-            v = new Synthetic(s.seed()).cpf(n);
-        } else if (n.contains("cpf") || n.contains("cnpj") || n.equals("numerodocumento") || n.equals("documento")
-                || n.equals("numerodocumentosegurado")) {
-            v = r.get("cpf");
-        } else if (n.contains("numeropropostaautocompara")) {
-            v = r.get("autocomparaProposal");
-        } else if (n.contains("numeroproposta") && n.contains("anterior")) {
-            v = "";
-        } else if (n.contains("numeroproposta")) {
-            v = r.get("proposal");
-        } else if (n.contains("numeroapoliceanterior")) {
-            v = r.get("previousPolicy");
-        } else if (n.contains("chassi")) {
-            v = r.get("chassis");
-        } else if (n.contains("placa")) {
-            v = r.get("plate");
-        } else if (n.contains("cep")) {
-            v = r.get("postalCode");
-        } else if (n.equals("codigofipe") || n.equals("fipe")) {
-            v = r.get("fipe");
-        } else if (n.equals("danosmateriais")) {
-            v = r.getOrDefault("materialLimitCents", 10000000L);
-        } else if (n.equals("danoscorporais")) {
-            v = r.getOrDefault("bodilyLimitCents", 10000000L);
-        } else if (n.equals("percentualcomissao")) {
-            v = r.getOrDefault("commissionBasisPoints", 1000L);
-        } else if (n.equals("percentualcomissaocalculopremio06")) {
-            v = Long.parseLong(r.getOrDefault("commissionBasisPoints", 1000L).toString()) * 1000000L;
-        } else if (n.contains("tipopessoa")) {
-            v = contains(f.path("allowedValues"), "13") ? ("2".equals(r.getOrDefault("personType", "1")) ? "14" : "13")
-                    : r.getOrDefault("personType", "1");
-        } else if (n.contains("tipousoveiculo")) {
-            v = r.getOrDefault("usageCode", "1");
-        } else if (n.contains("formapagamento")) {
-            v = r.containsKey("paymentCode")
-                    ? (contains(f.path("allowedValues"), "01") ? r.get("paymentCode")
-                            : String.valueOf(Integer.parseInt(r.get("paymentCode").toString())))
-                    : f.path("allowedValues").isEmpty() ? "01" : f.path("allowedValues").get(0).asText();
-        } else if (n.startsWith("data")) {
-            v = n.contains("transmissao") ? s.referenceDate() + " 12:00:00"
-                    : n.contains("nascimento") ? r.get("birthDate")
-                            : n.contains("fim") || n.contains("termino") ? r.get("endDate") : r.get("startDate");
-        } else if (n.contains("quantidadeparcelas")) {
-            v = r.get("installments");
-        } else if (n.contains("anofabricacao") || n.contains("anomodelo")) {
-            v = r.getOrDefault("modelYear", s.referenceDate().getYear() - 2);
-        } else if (n.contains("valorcomissao")) {
-            v = r.get("commissionCents");
-        } else if (n.contains("valoriof")) {
-            v = r.get("iofCents");
-        } else if (n.contains("valorpremioliquido")) {
-            v = r.get("premiumCents");
-        } else if (n.contains("valortotalpremio") || n.contains("valortotalparcela")) {
-            v = r.get("totalCents");
-        } else if (n.contains("codigoseguradora") && !n.contains("anterior") || n.equals("seguradora")) {
-            v = r.get("requestInsurer");
-        } else if (n.contains("codigooperacaoorigem")) {
-            v = OPERATIONS.getOrDefault(movement, "0000000001");
-        } else if (n.contains("codigoproduto")) {
-            v = r.get("productCode");
-        } else if (n.contains("tipopacote")) {
-            v = r.get("package");
-        } else if (n.contains("codigobanco") || n.contains("numerobanco")) {
-            v = "0033";
-        } else if (n.contains("numeroagencia")) {
-            v = "0001";
-        } else if (n.contains("numerocontacorrente")) {
-            v = "0000" + "1234567" + BankAccounts.dv033("0001", "1234567");
-        } else if (n.contains("logradouro") || n.equals("endereco")) {
-            v = "Rua Sintetica";
-        } else if (n.contains("bairro")) {
-            v = "Centro";
-        } else if (n.contains("municipio") || n.equals("cidade")) {
-            v = "Sao Paulo";
-        } else if (n.startsWith("uf")) {
-            v = "SP";
-        } else if (n.contains("email")) {
-            v = "teste@example.invalid";
-        } else if (n.contains("ddd")) {
-            v = "011";
-        } else if (n.contains("prefixotelefone")) {
-            v = "9999999";
-        } else if (n.contains("tipotelefone")) {
-            v = "1";
-        } else if (n.contains("telefone") || n.contains("celular")) {
-            v = "999999999";
-        } else if (n.contains("numerocotacao") || n.contains("numerocalculo")) {
-            v = "1";
-        } else if (n.startsWith("indicador")) {
-            v = "N";
-        } else if (n.contains("codigooperacaoproposta")) {
-            v = "E";
+        if (chaveNormalizada.startsWith("indicador")) {
+            valor = "N";
+        } else if (chaveNormalizada.equals("cnpjfopa") || chaveNormalizada.equals("cnpjfopa27")) {
+            valor = "";
+        } else if (chaveNormalizada.contains("nome") || chaveNormalizada.contains("razaosocial")) {
+            valor = valoresResolvidos.get("name");
+        } else if (chaveNormalizada.contains("cpf") && !chaveNormalizada.contains("cnpj") && (chaveNormalizada
+                .contains("condutor") || chaveNormalizada.contains("conjuge"))) {
+            valor = new Synthetic(especificacao.seed()).cpf(chaveNormalizada);
+        } else if (chaveNormalizada.equals("numerodocumentocondutor")) {
+            valor = new Synthetic(especificacao.seed()).cpf(chaveNormalizada);
+        } else if (chaveNormalizada.contains("cpf") || chaveNormalizada.contains("cnpj")
+                || chaveNormalizada.equals("numerodocumento") || chaveNormalizada.equals("documento")
+                || chaveNormalizada.equals("numerodocumentosegurado")) {
+            valor = valoresResolvidos.get("cpf");
+        } else if (chaveNormalizada.contains("numeropropostaautocompara")) {
+            valor = valoresResolvidos.get("autocomparaProposal");
+        } else if (chaveNormalizada.contains("numeroproposta") && chaveNormalizada.contains("anterior")) {
+            valor = "";
+        } else if (chaveNormalizada.contains("numeroproposta")) {
+            valor = valoresResolvidos.get("proposal");
+        } else if (chaveNormalizada.contains("numeroapoliceanterior")) {
+            valor = valoresResolvidos.get("previousPolicy");
+        } else if (chaveNormalizada.contains("chassi")) {
+            valor = valoresResolvidos.get("chassis");
+        } else if (chaveNormalizada.contains("placa")) {
+            valor = valoresResolvidos.get("plate");
+        } else if (chaveNormalizada.contains("cep")) {
+            valor = valoresResolvidos.get("postalCode");
+        } else if (chaveNormalizada.equals("codigofipe") || chaveNormalizada.equals("fipe")) {
+            valor = valoresResolvidos.get("fipe");
+        } else if (chaveNormalizada.equals("danosmateriais")) {
+            valor = valoresResolvidos.getOrDefault("materialLimitCents", 10000000L);
+        } else if (chaveNormalizada.equals("danoscorporais")) {
+            valor = valoresResolvidos.getOrDefault("bodilyLimitCents", 10000000L);
+        } else if (chaveNormalizada.equals("percentualcomissao")) {
+            valor = valoresResolvidos.getOrDefault("commissionBasisPoints", 1000L);
+        } else if (chaveNormalizada.equals("percentualcomissaocalculopremio06")) {
+            valor = Long.parseLong(valoresResolvidos.getOrDefault("commissionBasisPoints", 1000L).toString()) * 1000000L;
+        } else if (chaveNormalizada.contains("tipopessoa")) {
+            valor = contemOpcao(campoCatalogo.path("allowedValues"), "13")
+                    ? ("2".equals(valoresResolvidos.getOrDefault("personType", "1")) ? "14" : "13")
+                    : valoresResolvidos.getOrDefault("personType", "1");
+        } else if (chaveNormalizada.contains("tipousoveiculo")) {
+            valor = valoresResolvidos.getOrDefault("usageCode", "1");
+        } else if (chaveNormalizada.contains("formapagamento")) {
+            valor = valoresResolvidos.containsKey("paymentCode")
+                    ? (contemOpcao(campoCatalogo.path("allowedValues"), "01") ? valoresResolvidos.get("paymentCode")
+                            : String.valueOf(Integer.parseInt(valoresResolvidos.get("paymentCode").toString())))
+                    : campoCatalogo.path("allowedValues").isEmpty() ? "01"
+                        : campoCatalogo.path("allowedValues").get(0).asText();
+        } else if (chaveNormalizada.startsWith("data")) {
+            valor = chaveNormalizada.contains("transmissao") ? especificacao.referenceDate() + " 12:00:00"
+                    : chaveNormalizada.contains("nascimento") ? valoresResolvidos.get("birthDate")
+                            : chaveNormalizada.contains("fim") || chaveNormalizada.contains("termino")
+                                ? valoresResolvidos.get("endDate") : valoresResolvidos.get("startDate");
+        } else if (chaveNormalizada.contains("quantidadeparcelas")) {
+            valor = valoresResolvidos.get("installments");
+        } else if (chaveNormalizada.contains("anofabricacao") || chaveNormalizada.contains("anomodelo")) {
+            valor = valoresResolvidos.getOrDefault("modelYear", especificacao.referenceDate().getYear() - 2);
+        } else if (chaveNormalizada.contains("valorcomissao")) {
+            valor = valoresResolvidos.get("commissionCents");
+        } else if (chaveNormalizada.contains("valoriof")) {
+            valor = valoresResolvidos.get("iofCents");
+        } else if (chaveNormalizada.contains("valorpremioliquido")) {
+            valor = valoresResolvidos.get("premiumCents");
+        } else if (chaveNormalizada.contains("valortotalpremio") || chaveNormalizada.contains("valortotalparcela")) {
+            valor = valoresResolvidos.get("totalCents");
+        } else if (chaveNormalizada.contains("codigoseguradora") && !chaveNormalizada.contains("anterior")
+                || chaveNormalizada.equals("seguradora")) {
+            valor = valoresResolvidos.get("requestInsurer");
+        } else if (chaveNormalizada.contains("codigooperacaoorigem")) {
+            valor = OPERATIONS.getOrDefault(movimento, "0000000001");
+        } else if (chaveNormalizada.contains("codigoproduto")) {
+            valor = valoresResolvidos.get("productCode");
+        } else if (chaveNormalizada.contains("tipopacote")) {
+            valor = valoresResolvidos.get("package");
+        } else if (chaveNormalizada.contains("codigobanco") || chaveNormalizada.contains("numerobanco")) {
+            valor = "0033";
+        } else if (chaveNormalizada.contains("numeroagencia")) {
+            valor = "0001";
+        } else if (chaveNormalizada.contains("numerocontacorrente")) {
+            valor = "0000" + "1234567" + BankAccounts.dv033("0001", "1234567");
+        } else if (chaveNormalizada.contains("logradouro") || chaveNormalizada.equals("endereco")) {
+            valor = "Rua Sintetica";
+        } else if (chaveNormalizada.contains("bairro")) {
+            valor = "Centro";
+        } else if (chaveNormalizada.contains("municipio") || chaveNormalizada.equals("cidade")) {
+            valor = "Sao Paulo";
+        } else if (chaveNormalizada.startsWith("uf")) {
+            valor = "SP";
+        } else if (chaveNormalizada.contains("email")) {
+            valor = "teste@example.invalid";
+        } else if (chaveNormalizada.contains("ddd")) {
+            valor = "011";
+        } else if (chaveNormalizada.contains("prefixotelefone")) {
+            valor = "9999999";
+        } else if (chaveNormalizada.contains("tipotelefone")) {
+            valor = "1";
+        } else if (chaveNormalizada.contains("telefone") || chaveNormalizada.contains("celular")) {
+            valor = "999999999";
+        } else if (chaveNormalizada.contains("numerocotacao") || chaveNormalizada.contains("numerocalculo")) {
+            valor = "1";
+        } else if (chaveNormalizada.startsWith("indicador")) {
+            valor = "N";
+        } else if (chaveNormalizada.contains("codigooperacaoproposta")) {
+            valor = "E";
         }
-        if (v == null) {
-            JsonNode allowed = f.path("allowedValues");
-            if (allowed.isArray() && !allowed.isEmpty()) {
-                v = allowed.get(0).asText();
+        if (valor == null) {
+            JsonNode permitido = campoCatalogo.path("allowedValues");
+            if (permitido.isArray() && !permitido.isEmpty()) {
+                valor = permitido.get(0).asText();
             } else {
-                v = List.of("Integer", "Long", "Double", "BigDecimal").contains(typ) ? 0L
-                        : f.path("required").asBoolean() ? "1" : "";
+                valor = List.of("Integer", "Long", "Double", "BigDecimal").contains(tipo) ? 0L
+                        : campoCatalogo.path("required").asBoolean() ? "1" : "";
             }
         }
-        if (List.of("Integer", "Long", "Double", "BigDecimal").contains(typ)) {
+        if (List.of("Integer", "Long", "Double", "BigDecimal").contains(tipo)) {
             try {
-                return Long.parseLong(v.toString());
-            } catch (NumberFormatException e) {
+                return Long.parseLong(valor.toString());
+            } catch (NumberFormatException excecao) {
                 return 0L;
             }
         }
-        return String.valueOf(v);
+
+        return String.valueOf(valor);
     }
 
-    String soap(Map<String, Object> fields, ScenarioSpec s) {
-        StringBuilder inner = new StringBuilder("<xmlEntrada>");
-        Map<String, String> groups = Map.ofEntries(Map.entry("05", "registro05PropostaI"),
+    String montarSoap(Map<String, Object> campos, ScenarioSpec especificacao) {
+        StringBuilder interno = new StringBuilder("<xmlEntrada>");
+        Map<String, String> grupos = Map.ofEntries(Map.entry("05", "registro05PropostaI"),
                 Map.entry("06", "registro06PropostaII"), Map.entry("07", "registro07PropostaIII"),
                 Map.entry("08", "registro08PagadorTerceiro"), Map.entry("10", "registro10SeguradoI"),
                 Map.entry("11", "registro11SeguradoII"), Map.entry("13", "registro13PessoaFisica"),
@@ -317,60 +343,67 @@ final class BasePayloads {
                 Map.entry("25", "registro25Acessorios"), Map.entry("26", "registro26Condutores"),
                 Map.entry("27", "registro27Contatos"), Map.entry("28", "registro28CoCorretorAssemelhado"),
                 Map.entry("90", "registro90Mensagens"));
-        for (String key : List.of("CodigoSeguradora", "DataTransmissaoProposta", "NumeroProposta05")) {
-            tag(inner, lower(key), fields.get(key));
+        for (String chave : List.of("CodigoSeguradora", "DataTransmissaoProposta", "NumeroProposta05")) {
+            escreverTag(interno, converterParaMinusculas(chave), campos.get(chave));
         }
-        for (String suffix : new TreeSet<>(groups.keySet())) {
-            inner.append('<').append(groups.get(suffix)).append('>');
-            for (var f : fields.entrySet()) {
-                if (f.getKey().endsWith(suffix) && !f.getKey().equals("NumeroProposta05")) {
-                    tag(inner, f.getKey().startsWith("xml.") ? f.getKey().substring(4) : lower(f.getKey()),
-                            f.getValue());
+
+        for (String sufixo : new TreeSet<>(grupos.keySet())) {
+            interno.append('<').append(grupos.get(sufixo)).append('>');
+            for (var itemDoMapa : campos.entrySet()) {
+                if (itemDoMapa.getKey().endsWith(sufixo) && !itemDoMapa.getKey().equals("NumeroProposta05")) {
+                    escreverTag(interno, itemDoMapa.getKey().startsWith("xml.") ? itemDoMapa.getKey().substring(4)
+                            : converterParaMinusculas(itemDoMapa.getKey()),
+                            itemDoMapa.getValue());
                 }
             }
-            inner.append("</").append(groups.get(suffix)).append('>');
+            interno.append("</").append(grupos.get(sufixo)).append('>');
         }
-        for (String list : List.of("ListaParcelas", "ListaCoberturas")) {
-            String record = list.equals("ListaParcelas") ? "registro15Parcelas" : "registro50Cobertura";
-            Object items = fields.get(list);
-            if (items instanceof List<?> entries) {
-                for (Object entry : entries) {
-                    if (entry instanceof Map<?, ?> row) {
-                        inner.append('<').append(record).append('>');
-                        for (var f : row.entrySet()) {
-                            tag(inner, lower(f.getKey().toString()).replace("-", ""), f.getValue());
+
+        for (String lista : List.of("ListaParcelas", "ListaCoberturas")) {
+            String registro = lista.equals("ListaParcelas") ? "registro15Parcelas" : "registro50Cobertura";
+            Object itens = campos.get(lista);
+            if (itens instanceof List<?> entradas) {
+                for (Object entrada : entradas) {
+                    if (entrada instanceof Map<?, ?> linha) {
+                        interno.append('<').append(registro).append('>');
+                        for (var itemDoMapa : linha.entrySet()) {
+                            escreverTag(interno, converterParaMinusculas(itemDoMapa.getKey().toString()).replace("-",
+                                    ""), itemDoMapa.getValue());
                         }
-                        inner.append("</").append(record).append('>');
+                        interno.append("</").append(registro).append('>');
                     }
                 }
             }
         }
-        inner.append("</xmlEntrada>");
+        interno.append("</xmlEntrada>");
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Body><m:processaProposta xmlns:m=\"urn:propostaIntf-Iproposta\"><xmlEntrada>"
-                + escape(inner.toString()) + "</xmlEntrada></m:processaProposta></soapenv:Body></soapenv:Envelope>";
+                + escaparTexto(interno.toString())
+                    + "</xmlEntrada></m:processaProposta></soapenv:Body></soapenv:Envelope>";
     }
 
-    private String lower(String s) {
-        return Character.toLowerCase(s.charAt(0)) + s.substring(1);
+    private String converterParaMinusculas(String texto) {
+        return Character.toLowerCase(texto.charAt(0)) + texto.substring(1);
     }
 
-    private static void tag(StringBuilder s, String key, Object value) {
-        if (key.matches("[A-Za-z_][A-Za-z0-9_]*")) {
-            s.append('<')
-                    .append(key)
+    private static void escreverTag(StringBuilder texto, String chave, Object valor) {
+        if (chave.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            texto.append('<')
+                    .append(chave)
                     .append('>')
-                    .append(escape(String.valueOf(value)))
+                    .append(escaparTexto(String.valueOf(valor)))
                     .append("</")
-                    .append(key)
+                    .append(chave)
                     .append('>');
         }
     }
 
-    static String escape(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    static String escaparTexto(String texto) {
+        return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
     }
 
-    byte[] batch(String layoutId, String movement, ScenarioSpec spec, Map<String, Object> values) {
-        return new BatchPayloadWriter(catalog).batch(layoutId, movement, spec, values);
+    byte[] montarRegistroBatch(String identificadorLayout, String movimento, ScenarioSpec especificacao, Map<String,
+            Object> valores) {
+        return new BatchPayloadWriter(catalogoDeContratos).montarRegistroBatch(identificadorLayout, movimento,
+                especificacao, valores);
     }
 }

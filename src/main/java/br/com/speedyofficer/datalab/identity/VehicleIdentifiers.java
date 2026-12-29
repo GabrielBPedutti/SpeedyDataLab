@@ -12,61 +12,71 @@ public final class VehicleIdentifiers {
         if (!original.matches("(?i)[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}")) {
             throw new IllegalArgumentException("Placa fora dos formatos suportados; revise antes de sanitizar");
         }
-        String value = original.replace("-", "").toUpperCase(Locale.ROOT);
-        if (!value.matches("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}")) {
+
+        String valor = original.replace("-", "").toUpperCase(Locale.ROOT);
+        if (!valor.matches("[A-Z]{3}[0-9][A-Z0-9][0-9]{2}")) {
             throw new IllegalArgumentException("Placa fora dos formatos suportados; revise antes de sanitizar");
         }
-        String serial = random.digits("plate:" + attempt, 3);
-        String result = value.substring(0, 3) + serial.charAt(0)
-                + (Character.isLetter(value.charAt(4))
+
+        String numeroSerie = random.digits("plate:" + attempt, 3);
+        String resultado = valor.substring(0, 3) + numeroSerie.charAt(0)
+                + (Character.isLetter(valor.charAt(4))
                         ? String.valueOf((char) ('A' + Integer.parseInt(random.digits("letter:" + attempt, 2)) % 26))
                         : random.digits("number:" + attempt, 1))
-                + serial.substring(1);
-        return formatPlate(original, result);
+                + numeroSerie.substring(1);
+        return formatPlate(original, resultado);
     }
 
     public static String vin(String original, Synthetic random, int attempt) {
-        String value = original.toUpperCase(Locale.ROOT);
-        if (!value.matches("[A-HJ-NPR-Z0-9]{17}")) {
+        String valor = original.toUpperCase(Locale.ROOT);
+        if (!valor.matches("[A-HJ-NPR-Z0-9]{17}")) {
             throw new IllegalArgumentException(
                     "Chassi fora do VIN de 17 caracteres suportado; revise antes de sanitizar");
         }
-        String result = null;
-        boolean usesCheckDigit = "0123456789X".indexOf(value.charAt(8)) >= 0;
-        for (int serialAttempt = 0; serialAttempt < 1000; serialAttempt++) {
-            String candidate = value.substring(0, 11) + random.digits("vin:" + attempt + ":" + serialAttempt, 6);
-            if (!usesCheckDigit || checkDigit(candidate) == value.charAt(8)) {
-                result = candidate;
+
+        String resultado = null;
+        boolean usaDigitoVerificador = "0123456789X".indexOf(valor.charAt(8)) >= 0;
+
+        for (int tentativaNumeroSerie = 0; tentativaNumeroSerie < 1000; tentativaNumeroSerie++) {
+            String candidato = valor.substring(0, 11) + random.digits("vin:" + attempt + ":" + tentativaNumeroSerie, 6);
+            if (!usaDigitoVerificador || calcularDigitoVerificador(candidato) == valor.charAt(8)) {
+                resultado = candidato;
                 break;
             }
         }
-        if (result == null) {
+        if (resultado == null) {
             throw new IllegalArgumentException("Nao foi possivel gerar serie compativel com o VIN");
         }
-        return original.substring(0, 11) + result.substring(11);
+
+        return original.substring(0, 11) + resultado.substring(11);
     }
 
     public static String formatPlate(String original, String normalized) {
         if (!original.matches("(?i)[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}")) {
             throw new IllegalArgumentException("Placa fora dos formatos suportados; revise antes de sanitizar");
         }
-        String result = original.substring(0, 3) + normalized.substring(3);
+
+        String resultado = original.substring(0, 3) + normalized.substring(3);
         if (Character.isLowerCase(original.replace("-", "").charAt(4))) {
-            result = result.substring(0, 4) + Character.toLowerCase(result.charAt(4)) + result.substring(5);
+            resultado = resultado.substring(0, 4) + Character.toLowerCase(resultado.charAt(4)) + resultado.substring(5);
         }
-        return original.contains("-") ? result.substring(0, 3) + "-" + result.substring(3) : result;
+
+        return original.contains("-") ? resultado.substring(0, 3) + "-" + resultado.substring(3) : resultado;
     }
 
-    static char checkDigit(String vin) {
-        int[] weights = { 8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2 };
-        int sum = 0;
-        String letters = "ABCDEFGHJKLMNPRSTUVWXYZ", values = "12345678123457923456789";
-        for (int i = 0; i < 17; i++) {
-            char c = Character.toUpperCase(vin.charAt(i));
-            int n = Character.isDigit(c) ? c - '0' : values.charAt(letters.indexOf(c)) - '0';
-            sum += n * weights[i];
+    static char calcularDigitoVerificador(String vin) {
+        int[] pesos = { 8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2 };
+        int soma = 0;
+        String letras = "ABCDEFGHJKLMNPRSTUVWXYZ", valores = "12345678123457923456789";
+
+        for (int indice = 0; indice < 17; indice++) {
+            char caractere = Character.toUpperCase(vin.charAt(indice));
+            int valorCaractere = Character.isDigit(caractere) ? caractere - '0'
+                    : valores.charAt(letras.indexOf(caractere)) - '0';
+            soma += valorCaractere * pesos[indice];
         }
-        int remainder = sum % 11;
-        return remainder == 10 ? 'X' : (char) ('0' + remainder);
+
+        int resto = soma % 11;
+        return resto == 10 ? 'X' : (char) ('0' + resto);
     }
 }

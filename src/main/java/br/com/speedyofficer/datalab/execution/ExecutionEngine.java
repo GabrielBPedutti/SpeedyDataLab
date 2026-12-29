@@ -16,132 +16,146 @@ import static br.com.speedyofficer.datalab.model.Model.*;
 /** A configured runner owns baseline, Simula API restoration, live bindings and business oracles. */
 public final class ExecutionEngine {
 
-    private final BundleStore store;
-    private final Path config;
+    private final BundleStore repositorioDePacotes;
+    private final Path configuracaoDeExecucao;
 
-    public ExecutionEngine(BundleStore store, Path config) {
-        this.store = store;
-        this.config = config;
+    public ExecutionEngine(BundleStore repositorio, Path configuracao) {
+        this.repositorioDePacotes = repositorio;
+        this.configuracaoDeExecucao = configuracao;
     }
 
     public JsonNode environments() {
-        var out = Catalog.JSON.createArrayNode();
-        if (!Files.exists(config)) {
-            return out;
+        var saida = Catalog.JSON.createArrayNode();
+        if (!Files.exists(configuracaoDeExecucao)) {
+            return saida;
         }
+
         try {
-            for (JsonNode p : Catalog.JSON.readTree(config.toFile()).path("environments")) {
-                out.add(Catalog.JSON.createObjectNode()
-                        .put("id", p.path("id").asText())
-                        .put("label", p.path("label").asText())
-                        .put("product", p.path("product").asText())
-                        .put("ready", p.path("enabled").asBoolean()));
+            for (JsonNode plataforma : Catalog.JSON.readTree(configuracaoDeExecucao.toFile()).path("environments")) {
+                saida.add(Catalog.JSON.createObjectNode()
+                        .put("id", plataforma.path("id").asText())
+                        .put("label", plataforma.path("label").asText())
+                        .put("product", plataforma.path("product").asText())
+                        .put("ready", plataforma.path("enabled").asBoolean()));
             }
-            return out;
-        } catch (IOException e) {
+
+            return saida;
+        } catch (IOException excecao) {
             throw new IllegalArgumentException("Perfil de ambiente invalido");
         }
     }
 
     public RunResult run(ScenarioBundle bundle, String environment, boolean dryRun) throws IOException {
-        if (!Files.exists(config)) {
-            return blocked(bundle, "Nenhum ambiente configurado; consulte config/environments.example.json");
+        if (!Files.exists(configuracaoDeExecucao)) {
+            return montarResultadoBloqueado(bundle,
+                    "Nenhum ambiente configurado; consulte config/environments.example.json");
         }
-        JsonNode profile = null;
-        for (JsonNode p : Catalog.JSON.readTree(config.toFile()).path("environments")) {
-            if (p.path("id").asText().equals(environment)) {
-                profile = p;
+
+        JsonNode perfil = null;
+        for (JsonNode plataforma : Catalog.JSON.readTree(configuracaoDeExecucao.toFile()).path("environments")) {
+            if (plataforma.path("id").asText().equals(environment)) {
+                perfil = plataforma;
             }
         }
-        if (profile == null || !profile.path("enabled").asBoolean()) {
-            return blocked(bundle, "Ambiente ausente ou desabilitado");
+        if (perfil == null || !perfil.path("enabled").asBoolean()) {
+            return montarResultadoBloqueado(bundle, "Ambiente ausente ou desabilitado");
         }
-        if (!profile.path("product").asText().equals(bundle.spec().product())) {
+        if (!perfil.path("product").asText().equals(bundle.spec().product())) {
             throw new IllegalArgumentException("Produto diferente do perfil de ambiente");
         }
-        String runId = UUID.randomUUID().toString();
-        Path bundleDir = store.export(bundle), dir = store.root().resolve("runs").resolve(runId);
-        Files.createDirectories(dir);
-        Map<String, Object> request = new LinkedHashMap<>();
-        request.put("runId", runId);
-        request.put("bundleId", bundle.id());
-        request.put("bundleDirectory", bundleDir.toString());
-        request.put("evidenceDirectory", dir.toString());
-        request.put("dryRun", dryRun);
-        request.put("bundle", bundle);
-        Path input = dir.resolve("request.json"), result = dir.resolve("runner-result.json");
-        Files.write(input, Catalog.JSON.writeValueAsBytes(request));
-        Path lockDir = store.root().resolve("locks");
-        Files.createDirectories(lockDir);
-        String resource = profile.path("resource").asText(environment);
-        Path lockPath = lockDir
-                .resolve(Synthetic.hash(resource.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".lock");
-        try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                FileLock lock = channel.lock()) {
-            List<String> command = new ArrayList<>();
-            for (JsonNode arg : profile.path("command")) {
-                command.add(arg.asText().replace("{request}", input.toString()).replace("{result}", result.toString()));
+
+        String identificadorExecucao = UUID.randomUUID().toString();
+        Path diretorioPacote = repositorioDePacotes.export(bundle), diretorio =
+                repositorioDePacotes.root().resolve("runs").resolve(identificadorExecucao);
+        Files.createDirectories(diretorio);
+        Map<String, Object> requisicao = new LinkedHashMap<>();
+        requisicao.put("runId", identificadorExecucao);
+        requisicao.put("bundleId", bundle.id());
+        requisicao.put("bundleDirectory", diretorioPacote.toString());
+        requisicao.put("evidenceDirectory", diretorio.toString());
+        requisicao.put("dryRun", dryRun);
+        requisicao.put("bundle", bundle);
+        Path entrada = diretorio.resolve("request.json"), resultado = diretorio.resolve("runner-result.json");
+        Files.write(entrada, Catalog.JSON.writeValueAsBytes(requisicao));
+        Path diretorioBloqueio = repositorioDePacotes.root().resolve("locks");
+        Files.createDirectories(diretorioBloqueio);
+        String recurso = perfil.path("resource").asText(environment);
+        Path caminhoBloqueio = diretorioBloqueio
+                .resolve(Synthetic.hash(recurso.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + ".lock");
+        try (FileChannel canal = FileChannel.open(caminhoBloqueio, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+                FileLock bloqueio = canal.lock()) {
+            List<String> comando = new ArrayList<>();
+            for (JsonNode argumento : perfil.path("command")) {
+                comando.add(argumento.asText().replace("{request}", entrada.toString()).replace("{result}",
+                        resultado.toString()));
             }
-            if (command.isEmpty()) {
+            if (comando.isEmpty()) {
                 throw new IllegalArgumentException("command ausente no perfil");
             }
-            ProcessBuilder builder = new ProcessBuilder(command);
-            builder.redirectErrorStream(true);
-            builder.redirectOutput(dir.resolve("runner.log").toFile());
-            Process process = builder.start();
-            int timeout = profile.path("timeoutSeconds").asInt(300);
-            if (timeout < 1 || timeout > 86400) {
+
+            ProcessBuilder construtor = new ProcessBuilder(comando);
+            construtor.redirectErrorStream(true);
+            construtor.redirectOutput(diretorio.resolve("runner.log").toFile());
+            Process processo = construtor.start();
+            int tempoLimite = perfil.path("timeoutSeconds").asInt(300);
+            if (tempoLimite < 1 || tempoLimite > 86400) {
                 throw new IllegalArgumentException("timeoutSeconds invalido");
             }
+
             try {
-                if (!process.waitFor(timeout, TimeUnit.SECONDS)) {
-                    process.descendants().forEach(ProcessHandle::destroyForcibly);
-                    process.destroyForcibly();
-                    return save(new RunResult(runId, bundle.id(), "TIMEOUT", List.of(),
+                if (!processo.waitFor(tempoLimite, TimeUnit.SECONDS)) {
+                    processo.descendants().forEach(ProcessHandle::destroyForcibly);
+                    processo.destroyForcibly();
+                    return salvarResultado(new RunResult(identificadorExecucao, bundle.id(), "TIMEOUT", List.of(),
                             List.of("Runner excedeu o prazo; consultar estado de recuperacao antes de nova execucao."),
-                            dir.toString()), dir);
+                            diretorio.toString()), diretorio);
                 }
-            } catch (InterruptedException e) {
-                process.descendants().forEach(ProcessHandle::destroyForcibly);
-                process.destroyForcibly();
+            } catch (InterruptedException excecao) {
+                processo.descendants().forEach(ProcessHandle::destroyForcibly);
+                processo.destroyForcibly();
                 Thread.currentThread().interrupt();
-                return save(new RunResult(runId, bundle.id(), "CANCELLED", List.of(),
-                        List.of("Execucao interrompida; baseline deve ser verificada."), dir.toString()), dir);
+                return salvarResultado(new RunResult(identificadorExecucao, bundle.id(), "CANCELLED", List.of(),
+                        List.of("Execucao interrompida; baseline deve ser verificada."), diretorio.toString()), diretorio);
             }
-            if (!Files.exists(result)) {
-                return save(new RunResult(runId, bundle.id(), "ENVIRONMENT_FAILURE", List.of(),
-                        List.of("Runner nao produziu resultado estruturado."), dir.toString()), dir);
+            if (!Files.exists(resultado)) {
+                return salvarResultado(new RunResult(identificadorExecucao, bundle.id(), "ENVIRONMENT_FAILURE", List.of(),
+                        List.of("Runner nao produziu resultado estruturado."), diretorio.toString()), diretorio);
             }
-            RunResult actual = Catalog.JSON.readValue(result.toFile(), RunResult.class);
-            if (!runId.equals(actual.id()) || !bundle.id().equals(actual.bundleId())) {
-                return save(new RunResult(runId, bundle.id(), "ENVIRONMENT_FAILURE", List.of(),
-                        List.of("Resultado nao corresponde a chamada atual."), dir.toString()), dir);
+
+            RunResult obtido = Catalog.JSON.readValue(resultado.toFile(), RunResult.class);
+            if (!identificadorExecucao.equals(obtido.id()) || !bundle.id().equals(obtido.bundleId())) {
+                return salvarResultado(new RunResult(identificadorExecucao, bundle.id(), "ENVIRONMENT_FAILURE", List.of(),
+                        List.of("Resultado nao corresponde a chamada atual."), diretorio.toString()), diretorio);
             }
-            Set<String> statuses = Set.of("PASSED", "EXPECTED_REJECTION", "NORMALIZED", "BUSINESS_FAILURE",
+
+            Set<String> estados = Set.of("PASSED", "EXPECTED_REJECTION", "NORMALIZED", "BUSINESS_FAILURE",
                     "ENVIRONMENT_FAILURE", "CRASH", "TIMEOUT", "DIVERGENCE", "DRY_RUN");
-            if (!statuses.contains(actual.status())) {
+            if (!estados.contains(obtido.status())) {
                 throw new IllegalArgumentException("Status de runner desconhecido");
             }
-            if ((actual.status().equals("PASSED") || actual.status().equals("EXPECTED_REJECTION")
-                    || actual.status().equals("NORMALIZED")) && (actual.steps() == null || actual.steps().isEmpty())) {
-                return save(new RunResult(runId, bundle.id(), "DIVERGENCE", List.of(),
-                        List.of("Runner declarou sucesso sem evidencias por etapa."), dir.toString()), dir);
+            if ((obtido.status().equals("PASSED") || obtido.status().equals("EXPECTED_REJECTION")
+                    || obtido.status().equals("NORMALIZED")) && (obtido.steps() == null || obtido.steps().isEmpty())) {
+                return salvarResultado(new RunResult(identificadorExecucao, bundle.id(), "DIVERGENCE", List.of(),
+                        List.of("Runner declarou sucesso sem evidencias por etapa."), diretorio.toString()), diretorio);
             }
-            if (dryRun && !actual.status().equals("DRY_RUN")) {
+            if (dryRun && !obtido.status().equals("DRY_RUN")) {
                 throw new IllegalArgumentException("Dry-run deve retornar DRY_RUN");
             }
-            return save(new RunResult(runId, bundle.id(), actual.status(), actual.steps(), actual.divergences(),
-                    dir.toString()), dir);
+
+            return salvarResultado(new RunResult(identificadorExecucao, bundle.id(), obtido.status(), obtido.steps(),
+                    obtido.divergences(),
+                    diretorio.toString()), diretorio);
         }
     }
 
-    private RunResult blocked(ScenarioBundle b, String why) {
-        return new RunResult(UUID.randomUUID().toString(), b.id(), "ENVIRONMENT_FAILURE", List.of(), List.of(why),
+    private RunResult montarResultadoBloqueado(ScenarioBundle pacote, String motivo) {
+        return new RunResult(UUID.randomUUID().toString(), pacote.id(), "ENVIRONMENT_FAILURE", List.of(), List.of(motivo),
                 null);
     }
 
-    private RunResult save(RunResult r, Path dir) throws IOException {
-        Files.write(dir.resolve("result.json"), Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(r));
-        return r;
+    private RunResult salvarResultado(RunResult resultadoExecucao, Path diretorio) throws IOException {
+        Files.write(diretorio.resolve("result.json"),
+                Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(resultadoExecucao));
+        return resultadoExecucao;
     }
 }

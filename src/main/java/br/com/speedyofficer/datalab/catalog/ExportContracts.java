@@ -9,56 +9,59 @@ import org.w3c.dom.*;
 /** Explicit paths observed in Revolution exports; unknown fields never fall back to preservation. */
 public final class ExportContracts {
 
-    private final JsonNode profiles;
+    private final JsonNode perfisDeExportacao;
 
     public ExportContracts() {
-        var all = Catalog.JSON.createArrayNode();
-        for (String resource : List.of("sanitizer-export-contracts.json", "sanitizer-achdi-contracts.json")) {
-            try (var in = ExportContracts.class.getResourceAsStream("/catalog/" + resource)) {
-                if (in == null) {
+        var todos = Catalog.JSON.createArrayNode();
+        for (String recurso : List.of("sanitizer-export-contracts.json", "sanitizer-achdi-contracts.json")) {
+            try (var entrada = ExportContracts.class.getResourceAsStream("/catalog/" + recurso)) {
+                if (entrada == null) {
                     throw new IOException();
                 }
-                for (JsonNode profile : Catalog.JSON.readTree(in).path("profiles")) {
-                    all.add(profile);
+
+                for (JsonNode perfil : Catalog.JSON.readTree(entrada).path("profiles")) {
+                    todos.add(perfil);
                 }
-            } catch (IOException e) {
-                throw new IllegalStateException("Contratos de exportacao ausentes", e);
+            } catch (IOException excecao) {
+                throw new IllegalStateException("Contratos de exportacao ausentes", excecao);
             }
         }
-        profiles = all;
+        perfisDeExportacao = todos;
     }
 
-    private boolean required(JsonNode profile, JsonNode json, Document xml) {
-        for (JsonNode required : profile.path("requiredPaths")) {
-            String path = required.asText();
+    private boolean temCamposObrigatorios(JsonNode perfil, JsonNode json, Document xml) {
+        for (JsonNode obrigatorio : perfil.path("requiredPaths")) {
+            String caminho = obrigatorio.asText();
             if (json != null) {
-                JsonNode value = json;
-                for (String part : path.split("\\.")) {
-                    value = value.path(part);
+                JsonNode valor = json;
+                for (String parte : caminho.split("\\.")) {
+                    valor = valor.path(parte);
                 }
-                if (value.isMissingNode()) {
+                if (valor.isMissingNode()) {
                     return false;
                 }
             } else {
-                String[] parts = path.split("\\.");
-                List<Element> level = List.of(xml.getDocumentElement());
-                for (int i = 0; i < parts.length; i++) {
-                    List<Element> matches = new ArrayList<>();
-                    for (Element e : level) {
-                        String name = e.getLocalName() == null ? e.getTagName() : e.getLocalName();
-                        if (name.equals(parts[i])) {
-                            matches.add(e);
+                String[] partes = caminho.split("\\.");
+                List<Element> nivel = List.of(xml.getDocumentElement());
+
+                for (int indice = 0; indice < partes.length; indice++) {
+                    List<Element> correspondencias = new ArrayList<>();
+                    for (Element elemento : nivel) {
+                        String nome = elemento.getLocalName() == null ? elemento.getTagName() : elemento.getLocalName();
+                        if (nome.equals(partes[indice])) {
+                            correspondencias.add(elemento);
                         }
                     }
-                    if (matches.isEmpty()) {
+                    if (correspondencias.isEmpty()) {
                         return false;
                     }
-                    if (i < parts.length - 1) {
-                        level = new ArrayList<>();
-                        for (Element e : matches) {
-                            for (Node n = e.getFirstChild(); n != null; n = n.getNextSibling()) {
-                                if (n instanceof Element child) {
-                                    level.add(child);
+                    if (indice < partes.length - 1) {
+                        nivel = new ArrayList<>();
+                        for (Element elemento : correspondencias) {
+                            for (Node noFilho = elemento.getFirstChild(); noFilho != null; noFilho
+                                    = noFilho.getNextSibling()) {
+                                if (noFilho instanceof Element filho) {
+                                    nivel.add(filho);
                                 }
                             }
                         }
@@ -66,53 +69,60 @@ public final class ExportContracts {
                 }
             }
         }
+
         return true;
     }
 
     public JsonNode profiles() {
-        return profiles;
+        return perfisDeExportacao;
     }
 
     public JsonNode find(String id) {
-        for (JsonNode p : profiles) {
-            if (p.path("id").asText().equals(id)) {
-                return p;
+        for (JsonNode perfil : perfisDeExportacao) {
+            if (perfil.path("id").asText().equals(id)) {
+                return perfil;
             }
         }
+
         return null;
     }
 
     public JsonNode field(JsonNode profile, String path) {
-        JsonNode value = profile.path("fields").get(path);
-        if (value == null) {
+        JsonNode valor = profile.path("fields").get(path);
+        if (valor == null) {
             throw new IllegalArgumentException(
                     "Campo fora do contrato de exportacao: " + path + ". Valor nao exposto; lote nao sanitizado");
         }
-        return value;
+
+        return valor;
     }
 
     public void jsonStructure(JsonNode value, JsonNode profile, String path, int depth) {
         if (depth > 100) {
             throw new IllegalArgumentException("JSON de exportacao excede profundidade100");
         }
-        JsonNode container = profile.path("containers").get(path);
+
+        JsonNode recipiente = profile.path("containers").get(path);
         if (value.isObject()) {
-            if (container == null || !container.asText().equals("object")) {
+            if (recipiente == null || !recipiente.asText().equals("object")) {
                 throw new IllegalArgumentException("Objeto fora do contrato de exportacao");
             }
-            var it = value.fields();
-            while (it.hasNext()) {
-                var e = it.next();
-                jsonStructure(e.getValue(), profile, path.isEmpty() ? e.getKey() : path + "." + e.getKey(), depth + 1);
+
+            var itemDoMapa = value.fields();
+            while (itemDoMapa.hasNext()) {
+                var campoDoObjeto = itemDoMapa.next();
+                jsonStructure(campoDoObjeto.getValue(), profile, path.isEmpty() ? campoDoObjeto.getKey() : path + "."
+                        + campoDoObjeto.getKey(), depth + 1);
             }
         } else if (value.isArray()) {
-            if (container == null || !container.asText().equals("array")) {
+            if (recipiente == null || !recipiente.asText().equals("array")) {
                 throw new IllegalArgumentException("Colecao fora do contrato de exportacao");
             }
-            for (JsonNode v : value) {
-                jsonStructure(v, profile, path + "[]", depth + 1);
+
+            for (JsonNode noJson : value) {
+                jsonStructure(noJson, profile, path + "[]", depth + 1);
             }
-        } else if (!value.isNull() || container == null) {
+        } else if (!value.isNull() || recipiente == null) {
             field(profile, path);
         }
     }
@@ -121,40 +131,44 @@ public final class ExportContracts {
         if (depth > 100) {
             throw new IllegalArgumentException("XML de exportacao excede profundidade100");
         }
-        String name = node.getLocalName() == null ? node.getTagName() : node.getLocalName(),
-                path = parent.isEmpty() ? name : parent + "." + name;
-        for (int i = 0; i < node.getAttributes().getLength(); i++) {
-            xmlAttribute(node, node.getAttributes().item(i));
+
+        String nome = node.getLocalName() == null ? node.getTagName() : node.getLocalName(),
+                caminho = parent.isEmpty() ? nome : parent + "." + nome;
+        for (int indice = 0; indice < node.getAttributes().getLength(); indice++) {
+            xmlAttribute(node, node.getAttributes().item(indice));
         }
-        List<Element> children = new ArrayList<>();
-        for (Node n = node.getFirstChild(); n != null; n = n.getNextSibling()) {
-            if (n instanceof Element e) {
-                children.add(e);
+
+        List<Element> filhos = new ArrayList<>();
+        for (Node noFilho = node.getFirstChild(); noFilho != null; noFilho = noFilho.getNextSibling()) {
+            if (noFilho instanceof Element elemento) {
+                filhos.add(elemento);
             }
         }
-        if (children.isEmpty()) {
-            if (profile.path("containers").has(path) && node.getTextContent().isBlank()) {
+        if (filhos.isEmpty()) {
+            if (profile.path("containers").has(caminho) && node.getTextContent().isBlank()) {
                 return;
             }
-            field(profile, path);
+            field(profile, caminho);
         } else {
-            if (!profile.path("containers").has(path)) {
+            if (!profile.path("containers").has(caminho)) {
                 throw new IllegalArgumentException("Secao fora do contrato de exportacao");
             }
-            for (Node n = node.getFirstChild(); n != null; n = n.getNextSibling()) {
-                if ((n.getNodeType() == Node.TEXT_NODE || n.getNodeType() == Node.CDATA_SECTION_NODE)
-                        && !n.getTextContent().isBlank()) {
+
+            for (Node noFilho = node.getFirstChild(); noFilho != null; noFilho = noFilho.getNextSibling()) {
+                if ((noFilho.getNodeType() == Node.TEXT_NODE || noFilho.getNodeType() == Node.CDATA_SECTION_NODE)
+                        && !noFilho.getTextContent().isBlank()) {
                     throw new IllegalArgumentException("Texto misturado fora do contrato");
                 }
             }
-            for (Element e : children) {
-                xmlStructure(e, profile, path, depth + 1);
+
+            for (Element elemento : filhos) {
+                xmlStructure(elemento, profile, caminho, depth + 1);
             }
         }
     }
 
     public List<String> candidates(String text, String format) {
-        List<String> found = new ArrayList<>();
+        List<String> encontrado = new ArrayList<>();
         try {
             JsonNode json = format.equals("JSON")
                     ? Catalog.JSON.copy()
@@ -163,32 +177,34 @@ public final class ExportContracts {
                     : null;
             Document xml = format.equals("XML") ? parse(text) : null;
             if (json != null && (!json.isObject() || json.isEmpty())) {
-                return found;
+                return encontrado;
             }
-            for (JsonNode p : profiles) {
-                if (p.path("format").asText().equals(format)) {
+
+            for (JsonNode perfil : perfisDeExportacao) {
+                if (perfil.path("format").asText().equals(format)) {
                     try {
-                        if (!required(p, json, xml)) {
+                        if (!temCamposObrigatorios(perfil, json, xml)) {
                             continue;
                         }
                         if (json != null) {
-                            jsonStructure(json, p, "", 0);
+                            jsonStructure(json, perfil, "", 0);
                         } else {
-                            xmlStructure(xml.getDocumentElement(), p, "", 0);
+                            xmlStructure(xml.getDocumentElement(), perfil, "", 0);
                         }
-                        found.add(p.path("id").asText());
-                    } catch (IllegalArgumentException ignored) {
+                        encontrado.add(perfil.path("id").asText());
+                    } catch (IllegalArgumentException ignorado) {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception ignorado) {
         }
-        return found;
+
+        return encontrado;
     }
 
     public static void xmlAttribute(Element element, Node attr) {
-        String name = attr.getNodeName();
-        if (name.equals("xmlns") || name.startsWith("xmlns:")) {
+        String nome = attr.getNodeName();
+        if (nome.equals("xmlns") || nome.startsWith("xmlns:")) {
             return;
         }
         if ("http://www.w3.org/2001/XMLSchema-instance".equals(attr.getNamespaceURI())
@@ -200,19 +216,19 @@ public final class ExportContracts {
             }
             return;
         }
-        throw new IllegalArgumentException("Atributo XML sem politica: " + name);
+        throw new IllegalArgumentException("Atributo XML sem politica: " + nome);
     }
 
     public static Document parse(String text) throws Exception {
-        var f = DocumentBuilderFactory.newInstance();
-        f.setNamespaceAware(true);
-        f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        f.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        f.setXIncludeAware(false);
-        f.setExpandEntityReferences(false);
-        var b = f.newDocumentBuilder();
-        b.setErrorHandler(new org.xml.sax.helpers.DefaultHandler());
-        return b.parse(new org.xml.sax.InputSource(new StringReader(text)));
+        var fabricaXml = DocumentBuilderFactory.newInstance();
+        fabricaXml.setNamespaceAware(true);
+        fabricaXml.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        fabricaXml.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        fabricaXml.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        fabricaXml.setXIncludeAware(false);
+        fabricaXml.setExpandEntityReferences(false);
+        var construtorXml = fabricaXml.newDocumentBuilder();
+        construtorXml.setErrorHandler(new org.xml.sax.helpers.DefaultHandler());
+        return construtorXml.parse(new org.xml.sax.InputSource(new StringReader(text)));
     }
 }

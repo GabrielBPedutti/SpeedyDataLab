@@ -14,22 +14,24 @@ class TextShapeTest {
     void preservesLengthAccentsCaseAndSeparators() {
         for (String original : List.of("Célia", "JOÃO DA SILVA", "São José-d'Ávila, 123", "A\u0301lvaro",
                 "ana.silva+12@teste.com.br")) {
-            String changed = TextShape.replace(original, 1589);
-            assertNotEquals(original, changed);
-            assertEquals(original.length(), changed.length());
-            for (int i = 0; i < original.length(); i++) {
-                char a = original.charAt(i), b = changed.charAt(i);
-                if (a > 127 || !Character.isLetterOrDigit(a)) {
-                    assertEquals(a, b);
+            String alterado = TextShape.replace(original, 1589);
+            assertNotEquals(original, alterado);
+            assertEquals(original.length(), alterado.length());
+
+            for (int indice = 0; indice < original.length(); indice++) {
+                char caractereOriginal = original.charAt(indice), caractereSubstituido = alterado.charAt(indice);
+                if (caractereOriginal > 127 || !Character.isLetterOrDigit(caractereOriginal)) {
+                    assertEquals(caractereOriginal, caractereSubstituido);
                 } else {
-                    assertEquals(Character.isUpperCase(a), Character.isUpperCase(b));
-                    assertEquals(Character.isDigit(a), Character.isDigit(b));
+                    assertEquals(Character.isUpperCase(caractereOriginal), Character.isUpperCase(caractereSubstituido));
+                    assertEquals(Character.isDigit(caractereOriginal), Character.isDigit(caractereSubstituido));
                 }
             }
-            for (String encoding : List.of("UTF-8", "windows-1252")) {
-                var charset = Charset.forName(encoding);
-                if (charset.newEncoder().canEncode(original)) {
-                    assertEquals(original.getBytes(charset).length, changed.getBytes(charset).length);
+
+            for (String codificacao : List.of("UTF-8", "windows-1252")) {
+                var charsetDoTexto = Charset.forName(codificacao);
+                if (charsetDoTexto.newEncoder().canEncode(original)) {
+                    assertEquals(original.getBytes(charsetDoTexto).length, alterado.getBytes(charsetDoTexto).length);
                 }
             }
         }
@@ -37,20 +39,20 @@ class TextShapeTest {
 
     @Test
     void cityNamesAreReplacedButTheirCodesRemainOperational() throws Exception {
-        assertEquals("ADDRESS", FieldPolicies.policy("municipioCorrespondencia"));
-        assertEquals("ADDRESS", FieldPolicies.policy("PROPOSTA_CIDADE"));
-        assertEquals("PRESERVE", FieldPolicies.policy("codigoMunicipio"));
-        assertFalse(FieldPolicies.cityName("CodCidade"));
+        assertEquals("ADDRESS", FieldPolicies.obterPolitica("municipioCorrespondencia"));
+        assertEquals("ADDRESS", FieldPolicies.obterPolitica("PROPOSTA_CIDADE"));
+        assertEquals("PRESERVE", FieldPolicies.obterPolitica("codigoMunicipio"));
+        assertFalse(FieldPolicies.isNomeDeCidade("CodCidade"));
         String xml = "<dados><NomeContato>Célia</NomeContato><municipioCorrespondencia>São José</municipioCorrespondencia><EmailContato>ana.silva@teste.com.br</EmailContato></dados>";
-        var input = new Sanitizer.Input("XML", null, null, "windows-1252",
+        var entrada = new Sanitizer.Input("XML", null, null, "windows-1252",
                 Base64.getEncoder().encodeToString(xml.getBytes(Charset.forName("windows-1252"))));
-        var result = new Sanitizer(new Catalog()).sanitize(new Sanitizer.Request(List.of(input, input), null));
-        byte[] first = Base64.getDecoder().decode(result.files().get(0).contentBase64());
-        assertArrayEquals(first, Base64.getDecoder().decode(result.files().get(1).contentBase64()));
-        String changed = new String(first, Charset.forName("windows-1252"));
-        assertFalse(changed.contains("Célia"));
-        assertFalse(changed.contains("São José"));
-        assertTrue(changed.contains(" Teste "));
-        assertTrue(changed.contains("@teste.invalid"));
+        var resultado = new Sanitizer(new Catalog()).sanitize(new Sanitizer.Request(List.of(entrada, entrada), null));
+        byte[] primeiro = Base64.getDecoder().decode(resultado.files().get(0).contentBase64());
+        assertArrayEquals(primeiro, Base64.getDecoder().decode(resultado.files().get(1).contentBase64()));
+        String alterado = new String(primeiro, Charset.forName("windows-1252"));
+        assertFalse(alterado.contains("Célia"));
+        assertFalse(alterado.contains("São José"));
+        assertTrue(alterado.contains(" Teste "));
+        assertTrue(alterado.contains("@teste.invalid"));
     }
 }

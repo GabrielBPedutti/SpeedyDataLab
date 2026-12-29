@@ -8,128 +8,142 @@ import com.fasterxml.jackson.databind.JsonNode;
 /** Account033 contract from main UValidaDadosBancarios.DVContaBanespa and DeparaParcelas. */
 public final class BankAccounts {
 
-    private final SecureRandom random = new SecureRandom();
-    private final Map<String, String> accounts = new HashMap<>();
-    private final Set<String> allocated = new HashSet<>();
-    private final Set<String> itauValues = new HashSet<>();
-    private final Set<String> brasilValues = new HashSet<>();
+    private final SecureRandom geradorAleatorio = new SecureRandom();
+    private final Map<String, String> contasPorChave = new HashMap<>();
+    private final Set<String> contasAlocadas = new HashSet<>();
+    private final Set<String> valoresItau = new HashSet<>();
+    private final Set<String> valoresBancoDoBrasil = new HashSet<>();
 
-    static String dv001(String body) {
-        String digits = String.format("%8s", body).replace(' ', '0');
-        if (digits.length() != 8 || !digits.matches("[0-9]+")) {
+    static String calcularDigitoBancoDoBrasil(String corpo) {
+        String digitos = String.format("%8s", corpo).replace(' ', '0');
+        if (digitos.length() != 8 || !digitos.matches("[0-9]+")) {
             throw new IllegalArgumentException("Estrutura de conta001 nao suportada");
         }
-        int sum = 0;
-        for (int i = 0; i < 8; i++) {
-            sum += (digits.charAt(i) - '0') * (i + 2);
+
+        int soma = 0;
+        for (int indice = 0; indice < 8; indice++) {
+            soma += (digitos.charAt(indice) - '0') * (indice + 2);
         }
-        int remainder = sum % 11;
-        return remainder == 10 ? "X" : String.valueOf(remainder);
+
+        int resto = soma % 11;
+        return resto == 10 ? "X" : String.valueOf(resto);
     }
 
-    static String dv341(String branch, String body) {
-        String digits = String.format("%4s", branch).replace(' ', '0') + String.format("%5s", body).replace(' ', '0');
-        if (digits.length() != 9 || !digits.matches("[0-9]+")) {
+    static String calcularDigitoItau(String ramo, String corpo) {
+        String digitos = String.format("%4s", ramo).replace(' ', '0') + String.format("%5s", corpo).replace(' ', '0');
+        if (digitos.length() != 9 || !digitos.matches("[0-9]+")) {
             throw new IllegalArgumentException("Estrutura de conta341 nao suportada");
         }
-        int sum = 0;
-        for (int i = 0; i < digits.length(); i++) {
-            int n = (digits.charAt(i) - '0') * (i % 2 == 0 ? 2 : 1);
-            sum += n / 10 + n % 10;
+
+        int soma = 0;
+        for (int indice = 0; indice < digitos.length(); indice++) {
+            int digitoPonderado = (digitos.charAt(indice) - '0') * (indice % 2 == 0 ? 2 : 1);
+            soma += digitoPonderado / 10 + digitoPonderado % 10;
         }
-        return String.valueOf((10 - sum % 10) % 10);
+
+        return String.valueOf((10 - soma % 10) % 10);
     }
 
-    private static String dv(String context, String body) {
-        String[] parts = context.split(":");
-        return parts[0].equals("1") ? dv001(body)
-                : parts[0].equals("341") ? dv341(parts[1], body) : dv033(parts[1], body);
+    private static String calcularDigitoVerificador(String contexto, String corpo) {
+        String[] partes = contexto.split(":");
+        return partes[0].equals("1") ? calcularDigitoBancoDoBrasil(corpo)
+                : partes[0].equals("341") ? calcularDigitoItau(partes[1], corpo) : dv033(partes[1], corpo);
     }
 
     public String reason(String value) {
-        String normalized = value.replaceFirst("^0+", "");
-        return brasilValues.contains(normalized) ? "BANK_ACCOUNT001_DV_STATUS_PRESERVED"
-                : itauValues.contains(normalized) ? "BANK_ACCOUNT341_DV_STATUS_PRESERVED"
+        String normalizado = value.replaceFirst("^0+", "");
+        return valoresBancoDoBrasil.contains(normalizado) ? "BANK_ACCOUNT001_DV_STATUS_PRESERVED"
+                : valoresItau.contains(normalizado) ? "BANK_ACCOUNT341_DV_STATUS_PRESERVED"
                         : "BANK_ACCOUNT033_DV_STATUS_PRESERVED";
     }
 
     public static String dv033(String branch, String body) {
-        String digits = String.format("%4s", branch).replace(' ', '0') + String.format("%8s", body).replace(' ', '0');
-        if (digits.length() != 12 || !digits.matches("[0-9]+")) {
+        String digitos = String.format("%4s", branch).replace(' ', '0') + String.format("%8s", body).replace(' ', '0');
+        if (digitos.length() != 12 || !digitos.matches("[0-9]+")) {
             throw new IllegalArgumentException("Estrutura de conta033 nao suportada");
         }
-        int sum = 0;
-        String weights = "973197131973";
-        for (int i = 0; i < 12; i++) {
-            sum += (digits.charAt(i) - '0') * (weights.charAt(i) - '0') % 10;
+
+        int soma = 0;
+        String pesos = "973197131973";
+
+        for (int indice = 0; indice < 12; indice++) {
+            soma += (digitos.charAt(indice) - '0') * (pesos.charAt(indice) - '0') % 10;
         }
-        return String.valueOf((10 - sum % 10) % 10);
+
+        return String.valueOf((10 - soma % 10) % 10);
     }
 
-    private final Map<String, Map<String, Boolean>> constraints = new LinkedHashMap<>();
+    private final Map<String, Map<String, Boolean>> restricoesDeConta = new LinkedHashMap<>();
 
-    void register(String bank, String branch, String body, String dv) {
-        if (body == null || body.isBlank() || body.matches("0+")) {
+    void registrarConta(String banco, String ramo, String corpo, String dv) {
+        if (corpo == null || corpo.isBlank() || corpo.matches("0+")) {
             return;
         }
-        branch = branch.replaceFirst("^0+(?=[0-9])", "");
-        bank = bank.replaceFirst("^0+", "");
-        if (!Set.of("1", "33", "341").contains(bank) || !branch.matches(bank.equals("1") ? "[0-9]{1,5}" : "[0-9]{1,4}")
-                || !body.matches("[0-9]+") || !dv.matches(bank.equals("1") ? "[0-9X]" : "[0-9]")) {
+        ramo = ramo.replaceFirst("^0+(?=[0-9])", "");
+        banco = banco.replaceFirst("^0+", "");
+        if (!Set.of("1", "33", "341").contains(banco) || !ramo.matches(banco.equals("1") ? "[0-9]{1,5}" : "[0-9]{1,4}")
+                || !corpo.matches("[0-9]+") || !dv.matches(banco.equals("1") ? "[0-9X]" : "[0-9]")) {
             throw new IllegalArgumentException("Conta exige contrato de banco, agencia e DV comprovado");
         }
-        String significant = body.replaceFirst("^0+", "");
-        if (significant.length() > (bank.equals("341") ? 5 : 8)) {
+
+        String significativo = corpo.replaceFirst("^0+", "");
+        if (significativo.length() > (banco.equals("341") ? 5 : 8)) {
             throw new IllegalArgumentException("Conta excede a largura do contrato bancario");
         }
-        String identity = significant + ":" + dv, context = bank + ":" + branch;
-        constraints.computeIfAbsent(identity, k -> new LinkedHashMap<>())
-                .put(context, dv(context, significant).equals(dv));
-        if (bank.equals("341")) {
-            itauValues.add(significant);
-            itauValues.add(significant + dv);
+
+        String identidade = significativo + ":" + dv, contexto = banco + ":" + ramo;
+        restricoesDeConta.computeIfAbsent(identidade, chave -> new LinkedHashMap<>())
+                .put(contexto, calcularDigitoVerificador(contexto, significativo).equals(dv));
+        if (banco.equals("341")) {
+            valoresItau.add(significativo);
+            valoresItau.add(significativo + dv);
         }
-        if (bank.equals("1")) {
-            brasilValues.add(significant);
-            brasilValues.add(significant + dv);
+        if (banco.equals("1")) {
+            valoresBancoDoBrasil.add(significativo);
+            valoresBancoDoBrasil.add(significativo + dv);
         }
     }
 
-    private void prepare() {
-        if (!accounts.isEmpty()) {
+    private void prepararContas() {
+        if (!contasPorChave.isEmpty()) {
             return;
         }
-        for (var group : constraints.entrySet()) {
-            String[] identity = group.getKey().split(":");
-            String significant = identity[0], dv = identity[1], next = null;
-            for (int attempt = 0; attempt < 100000; attempt++) {
-                StringBuilder candidate = new StringBuilder();
-                candidate.append(1 + random.nextInt(9));
-                for (int i = 1; i < significant.length(); i++) {
-                    candidate.append(random.nextInt(10));
+
+        for (var grupo : restricoesDeConta.entrySet()) {
+            String[] identidade = grupo.getKey().split(":");
+            String significativo = identidade[0], dv = identidade[1], proximo = null;
+
+            for (int tentativa = 0; tentativa < 100000; tentativa++) {
+                StringBuilder candidato = new StringBuilder();
+                candidato.append(1 + geradorAleatorio.nextInt(9));
+
+                for (int indice = 1; indice < significativo.length(); indice++) {
+                    candidato.append(geradorAleatorio.nextInt(10));
                 }
-                String generated = candidate.toString();
-                boolean valid = group.getValue()
+
+                String gerado = candidato.toString();
+                boolean preservaValidacao = grupo.getValue()
                         .entrySet()
                         .stream()
-                        .allMatch(rule -> dv(rule.getKey(), generated).equals(dv) == rule.getValue());
-                if (!generated.equals(significant) && valid && allocated.add(generated)) {
-                    next = generated;
+                        .allMatch(regra -> calcularDigitoVerificador(regra.getKey(),
+                            gerado).equals(dv) == regra.getValue());
+                if (!gerado.equals(significativo) && preservaValidacao && contasAlocadas.add(gerado)) {
+                    proximo = gerado;
                     break;
                 }
             }
-            if (next == null) {
+            if (proximo == null) {
                 throw new IllegalArgumentException(
                         "Nao foi possivel preservar os vinculos/validacoes da conta bancaria");
             }
-            put(significant, next);
-            put(significant + dv, next + dv);
+            registrarConta(significativo, proximo);
+            registrarConta(significativo + dv, proximo + dv);
         }
     }
 
-    private void put(String old, String next) {
-        String previous = accounts.putIfAbsent(old, next);
-        if (previous != null && !previous.equals(next)) {
+    private void registrarConta(String anterior, String proximo) {
+        String contaJaRegistrada = contasPorChave.putIfAbsent(anterior, proximo);
+        if (contaJaRegistrada != null && !contaJaRegistrada.equals(proximo)) {
             throw new IllegalArgumentException("Conta com contexto ambiguo no lote");
         }
     }
@@ -141,73 +155,79 @@ public final class BankAccounts {
         if (!value.matches("[0-9]+")) {
             throw new IllegalArgumentException("Conta fora da estrutura comprovada");
         }
-        prepare();
-        String significant = value.replaceFirst("^0+", "");
-        String next = accounts.get(significant);
-        if (next == null) {
+        prepararContas();
+        String significativo = value.replaceFirst("^0+", "");
+        String proximo = contasPorChave.get(significativo);
+        if (proximo == null) {
             throw new IllegalArgumentException("Conta sem banco/agencia/DV reconhecidos no lote");
         }
-        return "0".repeat(value.length() - significant.length()) + next;
+
+        return "0".repeat(value.length() - significativo.length()) + proximo;
     }
 
     public void collect(JsonNode root) {
         if (root.has("NumeroContaCorrenteCliente05")) {
-            String combined = root.path("NumeroContaCorrenteCliente05").asText("");
-            if (!combined.isBlank() && !combined.matches("0+")) {
-                if (combined.length() < 2) {
+            String combinado = root.path("NumeroContaCorrenteCliente05").asText("");
+            if (!combinado.isBlank() && !combinado.matches("0+")) {
+                if (combinado.length() < 2) {
                     throw new IllegalArgumentException("Conta combinada sem DV");
                 }
-                register(root.path("NumeroBancoContaCorrenteCliente05").asText(),
+                registrarConta(root.path("NumeroBancoContaCorrenteCliente05").asText(),
                         root.path("NumeroAgenciaContaCorrenteCliente05").asText(),
-                        combined.substring(0, combined.length() - 1), combined.substring(combined.length() - 1));
+                        combinado.substring(0, combinado.length() - 1), combinado.substring(combinado.length() - 1));
             }
         }
     }
 
     /** SA DOC CT binds combined account/DV from535, falling back to279 (renewal); other movements invert preference. */
     public void collectCtAccounts(String text) {
-        for (String line : text.lines().toList()) {
-            if (line.startsWith("CT")) {
-                if (line.length() < 549) {
+        for (String linha : text.lines().toList()) {
+            if (linha.startsWith("CT")) {
+                if (linha.length() < 549) {
                     throw new IllegalArgumentException("CT incompleto para contexto bancario");
                 }
-                String bank = line.substring(270, 273).strip(), branch = line.substring(273, 278).strip();
-                if (branch.matches("0[0-9]{4}")) {
-                    branch = branch.substring(1);
+
+                String banco = linha.substring(270, 273).strip(), ramo = linha.substring(273, 278).strip();
+                if (ramo.matches("0[0-9]{4}")) {
+                    ramo = ramo.substring(1);
                 }
-                for (String account : List.of(line.substring(278, 285).strip(), line.substring(534, 549).strip())) {
-                    if (account.isBlank() || account.matches("0+")) {
+
+                for (String conta : List.of(linha.substring(278, 285).strip(), linha.substring(534, 549).strip())) {
+                    if (conta.isBlank() || conta.matches("0+")) {
                         continue;
                     }
-                    if (!account.matches("[0-9]{2,15}")) {
+                    if (!conta.matches("[0-9]{2,15}")) {
                         throw new IllegalArgumentException("Conta combinada CT sem DV comprovado");
                     }
-                    register(bank, branch, account.substring(0, account.length() - 1),
-                            account.substring(account.length() - 1));
+                    registrarConta(banco, ramo, conta.substring(0, conta.length() - 1),
+                            conta.substring(conta.length() - 1));
                 }
             }
         }
     }
 
     public void collect(Document document) {
-        for (String section : List.of("FINANCEIROPROP", "CONTACORRENTE", "Parcelas")) {
-            NodeList groups = document.getElementsByTagNameNS("*", section);
-            for (int i = 0; i < groups.getLength(); i++) {
-                Map<String, String> fields = new HashMap<>();
-                for (Node n = groups.item(i).getFirstChild(); n != null; n = n.getNextSibling()) {
-                    if (n instanceof Element e) {
-                        fields.put(e.getLocalName() == null ? e.getTagName() : e.getLocalName(), e.getTextContent());
+        for (String secao : List.of("FINANCEIROPROP", "CONTACORRENTE", "Parcelas")) {
+            NodeList grupos = document.getElementsByTagNameNS("*", secao);
+            for (int indice = 0; indice < grupos.getLength(); indice++) {
+                Map<String, String> campos = new HashMap<>();
+                for (Node noFilho = grupos.item(indice).getFirstChild(); noFilho != null; noFilho
+                        = noFilho.getNextSibling()) {
+                    if (noFilho instanceof Element elemento) {
+                        campos.put(elemento.getLocalName() == null ? elemento.getTagName() : elemento.getLocalName(),
+                                elemento.getTextContent());
                     }
                 }
-                String bank = fields.getOrDefault(section.equals("FINANCEIROPROP") ? "PROPOSTA_BANCOPARADEBITO"
-                        : section.equals("CONTACORRENTE") ? "Banco" : "CodBanco", "");
-                String branch = fields.getOrDefault(section.equals("FINANCEIROPROP") ? "PROPOSTA_AGENCIAPARADEBITO"
-                        : section.equals("CONTACORRENTE") ? "Agencia" : "NumAgencia", "");
-                String body = fields.getOrDefault(section.equals("FINANCEIROPROP") ? "PROPOSTA_CONTAPARADEBITO"
-                        : section.equals("CONTACORRENTE") ? "Conta" : "NumConta", "");
-                String dv = fields.getOrDefault(section.equals("FINANCEIROPROP") ? "PROPOSTA_CONTAPARADEBITO_DIGITO"
-                        : section.equals("CONTACORRENTE") ? "Digito_Conta" : "DigConta", "");
-                register(bank, branch, body, dv);
+
+                String banco = campos.getOrDefault(secao.equals("FINANCEIROPROP") ? "PROPOSTA_BANCOPARADEBITO"
+                        : secao.equals("CONTACORRENTE") ? "Banco" : "CodBanco", "");
+                String ramo = campos.getOrDefault(secao.equals("FINANCEIROPROP") ? "PROPOSTA_AGENCIAPARADEBITO"
+                        : secao.equals("CONTACORRENTE") ? "Agencia" : "NumAgencia", "");
+                String corpo = campos.getOrDefault(secao.equals("FINANCEIROPROP") ? "PROPOSTA_CONTAPARADEBITO"
+                        : secao.equals("CONTACORRENTE") ? "Conta" : "NumConta", "");
+                String dv = campos.getOrDefault(secao.equals("FINANCEIROPROP") ? "PROPOSTA_CONTAPARADEBITO_DIGITO"
+                        : secao.equals("CONTACORRENTE") ? "Digito_Conta" : "DigConta", "");
+                registrarConta(banco, ramo, corpo, dv);
             }
         }
     }

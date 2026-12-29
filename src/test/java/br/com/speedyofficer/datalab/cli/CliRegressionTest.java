@@ -17,24 +17,25 @@ class CliRegressionTest {
     @Test
     @ResourceLock(Resources.SYSTEM_OUT)
     void catalogCommandPrintsTheCompleteInventoryAsJson() throws Exception {
-        var output = new ByteArrayOutputStream();
-        PrintStream previous = System.out;
-        try (var capture = new PrintStream(output, true, StandardCharsets.UTF_8)) {
-            System.setOut(capture);
+        var saida = new ByteArrayOutputStream();
+        PrintStream anterior = System.out;
+
+        try (var captura = new PrintStream(saida, true, StandardCharsets.UTF_8)) {
+            System.setOut(captura);
             Cli.main(new String[] { "catalog" });
         } finally {
-            System.setOut(previous);
+            System.setOut(anterior);
         }
 
-        var inventory = Catalog.JSON.readTree(output.toByteArray());
-        assertTrue(inventory.path("products").isArray());
-        assertFalse(inventory.path("products").isEmpty());
-        assertEquals(new Catalog().inventory(), inventory);
+        var inventario = Catalog.JSON.readTree(saida.toByteArray());
+        assertTrue(inventario.path("products").isArray());
+        assertFalse(inventario.path("products").isEmpty());
+        assertEquals(new Catalog().inventory(), inventario);
     }
 
     @Test
     void rejectsUnknownCommands() {
-        var error = assertThrows(IllegalArgumentException.class, () -> Cli.main(new String[] { "unknown" }));
-        assertEquals("Comando desconhecido", error.getMessage());
+        var erro = assertThrows(IllegalArgumentException.class, () -> Cli.main(new String[] { "unknown" }));
+        assertEquals("Comando desconhecido", erro.getMessage());
     }
 }

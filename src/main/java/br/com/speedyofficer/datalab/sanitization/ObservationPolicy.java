@@ -7,10 +7,10 @@ import java.util.*;
 public final class ObservationPolicy {
 
     public static final String CONTRACT = "RVL-Observacao";
-    private static final Pattern LINE = Pattern.compile(
+    private static final Pattern PADRAO_LINHA = Pattern.compile(
             "^Erro ao ler se[cç][aã]o\\s+\"([0-9]{2})\"\\. Mensagem: ([\\s\\S]*?)\\. Conteudo Linha: \"([^\\r\\n]*)\"$",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern VALUE = Pattern.compile(
+    private static final Pattern PADRAO_VALOR = Pattern.compile(
             "^(?:\\. )?O valor ([\\s\\S]*) enviado no campo ([^\\r\\n]+) excede a quantidade m[aá]xima \\(([0-9]+)\\) permitida de caracteres$",
             Pattern.CASE_INSENSITIVE);
 
@@ -21,38 +21,44 @@ public final class ObservationPolicy {
     }
 
     public static Embedded embedded(String text) {
-        var m = LINE.matcher(text);
-        return m.matches() ? new Embedded(m.group(1), m.group(2), m.group(3)) : null;
+        var correspondencia = PADRAO_LINHA.matcher(text);
+        return correspondencia.matches() ? new Embedded(correspondencia.group(1), correspondencia.group(2),
+                correspondencia.group(3)) : null;
     }
 
     public static InvalidValue invalidValue(String text) {
-        var m = VALUE.matcher(text);
-        return m.matches() ? new InvalidValue(m.group(1), m.group(2), m.group(3)) : null;
+        var correspondencia = PADRAO_VALOR.matcher(text);
+        return correspondencia.matches() ? new InvalidValue(correspondencia.group(1), correspondencia.group(2),
+                correspondencia.group(3)) : null;
     }
 
     public static List<String> validationMessages(String text) {
-        String prefix = "Um ou mais campos tem valores inválidos ou diferentes da regra estabelecida. Mensagem interna: ",
-                suffix = ", por: br.com.speedyofficer.libs.exception.ValidacaoEntradaException";
-        if (!text.startsWith(prefix) || !text.endsWith(suffix)) {
+        String prefixo = "Um ou mais campos tem valores inválidos ou diferentes da regra estabelecida. Mensagem interna: ",
+                sufixo = ", por: br.com.speedyofficer.libs.exception.ValidacaoEntradaException";
+        if (!text.startsWith(prefixo) || !text.endsWith(sufixo)) {
             return null;
         }
-        String inner = text.substring(prefix.length(), text.length() - suffix.length());
-        int causes = inner.indexOf(". Originado em: ");
-        if (causes >= 0) {
-            inner = inner.substring(0, causes);
+
+        String interno = text.substring(prefixo.length(), text.length() - sufixo.length());
+        int causas = interno.indexOf(". Originado em: ");
+        if (causas >= 0) {
+            interno = interno.substring(0, causas);
         }
-        if (inner.startsWith(". ")) {
-            inner = inner.substring(2);
+        if (interno.startsWith(". ")) {
+            interno = interno.substring(2);
         }
-        String[] parts = inner.split("\\. (?=O valor )", -1);
-        if (parts.length > 100) {
+
+        String[] partes = interno.split("\\. (?=O valor )", -1);
+        if (partes.length > 100) {
             throw new IllegalArgumentException("Observacao excede100 mensagens de validacao");
         }
-        return List.of(parts);
+
+        return List.of(partes);
     }
 
     public static boolean recognized(String text) {
-        return PartnerMessagePolicy.vehicle(text) != null || embedded(text) != null || invalidValue(text) != null
+        return PartnerMessagePolicy.buscarMensagemDeVeiculo(text) != null || embedded(text) != null
+                || invalidValue(text) != null
                 || validationMessages(text) != null || technical(text);
     }
 

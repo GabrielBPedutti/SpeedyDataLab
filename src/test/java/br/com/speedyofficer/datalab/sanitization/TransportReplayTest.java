@@ -12,45 +12,46 @@ class TransportReplayTest {
 
     @Test
     void generatedAliasesRemainLiteralOnReplay() {
-        for (String authority : List.of("wshomolog.hdi.com.br", "ws.hdi.com.br", "api-sandbox.hdi.com.br",
+        for (String autoridade : List.of("wshomolog.hdi.com.br", "ws.hdi.com.br", "api-sandbox.hdi.com.br",
                 "api.hdi.com.br")) {
-            String input = " https://" + authority + ":8443/ws/Port?operacao=cotacao&formato=json#soap\r\n";
-            String sanitized = TransportUrl.sanitize(input);
-            assertEquals(sanitized, TransportUrl.sanitize(sanitized));
+            String entrada = " https://" + autoridade + ":8443/ws/Port?operacao=cotacao&formato=json#soap\r\n";
+            String sanitizado = TransportUrl.sanitizar(entrada);
+            assertEquals(sanitizado, TransportUrl.sanitizar(sanitizado));
         }
-        assertEquals("https://WsHdi/Port", TransportUrl.sanitize("https://WsHdi/Port"));
+        assertEquals("https://WsHdi/Port", TransportUrl.sanitizar("https://WsHdi/Port"));
     }
 
     @Test
     void approvedAchdiHostsRemainByteIdentical() {
         for (String host : List.of("ac2019", "testador.multitabelas.com.br")) {
-            String input = " https://" + host + ":8443/ws/Port?operacao=cotacao\r\n";
-            assertEquals(input, TransportUrl.sanitize(input));
-            assertEquals(input, TransportUrl.sanitize(TransportUrl.sanitize(input)));
+            String entrada = " https://" + host + ":8443/ws/Port?operacao=cotacao\r\n";
+            assertEquals(entrada, TransportUrl.sanitizar(entrada));
+            assertEquals(entrada, TransportUrl.sanitizar(TransportUrl.sanitizar(entrada)));
         }
     }
 
     @Test
     void aliasesStillRequireSafeComponents() {
-        for (String input : List.of("https://wshdi/path?token=secret", "https://apihdi/path#secret",
+        for (String entrada : List.of("https://wshdi/path?token=secret", "https://apihdi/path#secret",
                 "https://user:pass@wshdi/path", "https://wshdi.other.test/path")) {
-            assertThrows(IllegalArgumentException.class, () -> TransportUrl.sanitize(input));
+            assertThrows(IllegalArgumentException.class, () -> TransportUrl.sanitizar(entrada));
         }
     }
 
     @Test
     void sanitizedZipCanBeInputAgainWithoutChangingTransportBytes() throws Exception {
-        var fixture = new ZipFixture();
-        String original = fixture.zip(
+        var dadosFicticios = new ZipFixture();
+        String original = dadosFicticios.zip(
                 Map.of("url.xml", "https://api.hdi.com.br/Port?operacao=cotacao\r\n".getBytes(StandardCharsets.UTF_8)));
-        fixture.tool.inspect(new ZipSanitizer.InspectRequest(original));
-        var first = fixture.tool.sanitize(new ZipSanitizer.Request(original, null, null, null, true));
-        fixture.tool.inspect(new ZipSanitizer.InspectRequest(first.contentBase64()));
-        var second = fixture.tool.sanitize(new ZipSanitizer.Request(first.contentBase64(), null, null, null, true));
-        var before = fixture.unzip(first.contentBase64());
-        var after = fixture.unzip(second.contentBase64());
-        assertEquals(before.keySet(), after.keySet());
-        assertArrayEquals(before.get("url.xml"), after.get("url.xml"));
-        assertFalse(second.partial());
+        dadosFicticios.tool.inspect(new ZipSanitizer.InspectRequest(original));
+        var primeiro = dadosFicticios.tool.sanitize(new ZipSanitizer.Request(original, null, null, null, true));
+        dadosFicticios.tool.inspect(new ZipSanitizer.InspectRequest(primeiro.contentBase64()));
+        var segundo = dadosFicticios.tool.sanitize(new ZipSanitizer.Request(primeiro.contentBase64(), null, null,
+                null, true));
+        var antes = dadosFicticios.unzip(primeiro.contentBase64());
+        var depois = dadosFicticios.unzip(segundo.contentBase64());
+        assertEquals(antes.keySet(), depois.keySet());
+        assertArrayEquals(antes.get("url.xml"), depois.get("url.xml"));
+        assertFalse(segundo.partial());
     }
 }

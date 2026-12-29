@@ -16,49 +16,53 @@ import static br.com.speedyofficer.datalab.model.Model.ScenarioSpec;
 
 final class ArtifactWriter {
 
-    private static final MutationEngine mutations = new MutationEngine();
+    private static final MutationEngine motorDeMutacoes = new MutationEngine();
 
     private ArtifactWriter() {
     }
 
-    static byte[] bytes(Object o) {
+    static byte[] obterBytes(Object objeto) {
         try {
-            return Catalog.JSON.writeValueAsBytes(o);
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+            return Catalog.JSON.writeValueAsBytes(objeto);
+        } catch (IOException excecao) {
+            throw new IllegalStateException(excecao);
         }
     }
 
-    static String add(List<Artifact> out, String name, String movement, String direction, String format,
-            Charset encoding, byte[] base, ScenarioSpec s) {
-        List<Mutation> applied = new ArrayList<>();
+    static String adicionarArtefato(List<Artifact> saida, String nome, String movimento, String direcao, String formato,
+            Charset codificacao, byte[] base, ScenarioSpec especificacao) {
+        List<Mutation> aplicado = new ArrayList<>();
         byte[] payload = base;
-        for (Mutation m : s.mutations()
+
+        for (Mutation mutacaoDoArtefato : especificacao.mutations()
                 .stream()
-                .sorted(Comparator.comparingInt(x -> MutationEngine.stage(x.id())))
+                .sorted(Comparator.comparingInt(mutacao -> MutationEngine.stage(mutacao.id())))
                 .toList()) {
-            var def = MutationEngine.definition(m.id());
-            if (def.formats().contains(format) && (m.artifact() == null || m.artifact().equals(name))) {
-                payload = mutations.apply(payload, format, encoding, m);
-                applied.add(m);
+            var definicao = MutationEngine.definition(mutacaoDoArtefato.id());
+            if (definicao.formats().contains(formato) && (mutacaoDoArtefato.artifact() == null
+                    || mutacaoDoArtefato.artifact().equals(nome))) {
+                payload = motorDeMutacoes.apply(payload, formato, codificacao, mutacaoDoArtefato);
+                aplicado.add(mutacaoDoArtefato);
             }
         }
-        for (Mutation m : applied) {
-            if (m.id().equals("FILENAME")) {
-                name = String.valueOf(m.parameters().getOrDefault("name", "incompativel.bin"));
+
+        for (Mutation mutacaoDoArtefato : aplicado) {
+            if (mutacaoDoArtefato.id().equals("FILENAME")) {
+                nome = String.valueOf(mutacaoDoArtefato.parameters().getOrDefault("name", "incompativel.bin"));
             }
         }
-        if (!name.matches("[A-Za-z0-9_.-]+") || name.contains("..")) {
+        if (!nome.matches("[A-Za-z0-9_.-]+") || nome.contains("..")) {
             throw new IllegalArgumentException("Nome de artefato invalido");
         }
-        for (Artifact a : out) {
-            if (a.name().equals(name)) {
+
+        for (Artifact artefato : saida) {
+            if (artefato.name().equals(nome)) {
                 throw new IllegalArgumentException("Nome de arquivo duplicado");
             }
         }
-        out.add(new Artifact(name, movement, direction, format, encoding.name(), Synthetic.hash(payload),
+        saida.add(new Artifact(nome, movimento, direcao, formato, codificacao.name(), Synthetic.hash(payload),
                 Synthetic.hash(base), Base64.getEncoder().encodeToString(payload),
-                Base64.getEncoder().encodeToString(base), List.copyOf(applied)));
-        return name;
+                Base64.getEncoder().encodeToString(base), List.copyOf(aplicado)));
+        return nome;
     }
 }

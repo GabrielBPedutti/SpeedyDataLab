@@ -14,41 +14,42 @@ class AchdiContractsTest {
 
     final Sanitizer tool = new Sanitizer(new Catalog());
 
-    Sanitizer.Result sanitize(String text, String format, String contract) {
+    Sanitizer.Result sanitize(String texto, String formato, String contrato) {
         return tool
                 .sanitize(
                         new Sanitizer.Request(
-                                List.of(new Sanitizer.Input(format, contract, null, "UTF-8",
-                                        Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)))),
+                                List.of(new Sanitizer.Input(formato, contrato, null, "UTF-8",
+                                        Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8)))),
                                 null));
     }
 
-    String content(Sanitizer.Result result) {
-        return new String(Base64.getDecoder().decode(result.files().get(0).contentBase64()), StandardCharsets.UTF_8);
+    String content(Sanitizer.Result resultado) {
+        return new String(Base64.getDecoder().decode(resultado.files().get(0).contentBase64()), StandardCharsets.UTF_8);
     }
 
     @Test
     void coverageAdjustmentsRequireExactQuotationMessageAndCurrencyFormat() {
-        String template = "<Envelope><Body><CalcularCotacaoSantanderResponse><dsSaida><Documento>"
+        String modelo = "<Envelope><Body><CalcularCotacaoSantanderResponse><dsSaida><Documento>"
                 + "<ErroMsg><MsgDescricao>%s</MsgDescricao></ErroMsg>"
                 + "</Documento></dsSaida></CalcularCotacaoSantanderResponse></Body></Envelope>";
-        String contract = "ACHDI-SOAP-CalcularCotacaoSantanderResponse";
-        String validity = new String("Cotação válida até 15/01/2027 (AJC36).".getBytes(StandardCharsets.UTF_8),
+        String contrato = "ACHDI-SOAP-CalcularCotacaoSantanderResponse";
+        String validade = new String("Cotação válida até 15/01/2027 (AJC36).".getBytes(StandardCharsets.UTF_8),
                 StandardCharsets.ISO_8859_1);
-        String legacy = template.formatted(validity);
-        assertEquals(legacy, content(sanitize(legacy, "XML", contract)));
+        String legado = modelo.formatted(validade);
+        assertEquals(legado, content(sanitize(legado, "XML", contrato)));
         assertThrows(IllegalArgumentException.class,
-                () -> sanitize(template.formatted(validity + " Pessoa Fictícia"), "XML", contract));
-        assertThrows(IllegalArgumentException.class, () -> sanitize(legacy.replace("CalcularCotacao", "ConfProposta"),
+                () -> sanitize(modelo.formatted(validade + " Pessoa Fictícia"), "XML", contrato));
+        assertThrows(IllegalArgumentException.class, () -> sanitize(legado.replace("CalcularCotacao", "ConfProposta"),
                 "XML", "ACHDI-SOAP-ConfPropostaSantanderResponse"));
-        for (String label : List.of("Faróis, Lanternas, Retrov, Auxiliar", "07 Dias CR Automático", "10 Dias CR Automático",
+        for (String rotulo : List.of("Faróis, Lanternas, Retrov, Auxiliar", "07 Dias CR Automático", "10 Dias CR Automático",
                 "Guincho Sem Limite KM")) {
-            String message = "Ajuste de IS da Cobertura Adicional " + label + "  (0001). De 0,00 Para 1.234,56";
-            String xml = template.formatted(message);
-            assertEquals(xml, content(sanitize(xml, "XML", contract)));
-            for (String invalid : List.of(message + " Pessoa Fictícia", message.replace(label, "Cobertura Nova"),
-                    message.replace("1.234,56", "1.23,56"), message.replace("0001", "0001X"))) {
-                assertThrows(IllegalArgumentException.class, () -> sanitize(template.formatted(invalid), "XML", contract));
+            String mensagem = "Ajuste de IS da Cobertura Adicional " + rotulo + "  (0001). De 0,00 Para 1.234,56";
+            String xml = modelo.formatted(mensagem);
+            assertEquals(xml, content(sanitize(xml, "XML", contrato)));
+
+            for (String invalido : List.of(mensagem + " Pessoa Fictícia", mensagem.replace(rotulo, "Cobertura Nova"),
+                    mensagem.replace("1.234,56", "1.23,56"), mensagem.replace("0001", "0001X"))) {
+                assertThrows(IllegalArgumentException.class, () -> sanitize(modelo.formatted(invalido), "XML", contrato));
             }
             assertThrows(IllegalArgumentException.class, () -> sanitize(xml.replace("CalcularCotacao", "ConfProposta"),
                     "XML", "ACHDI-SOAP-ConfPropostaSantanderResponse"));
@@ -57,113 +58,113 @@ class AchdiContractsTest {
 
     @Test
     void proposalNoticesAreLimitedToConfirmationAndRejectExtraText() {
-        String contract = "ACHDI-SOAP-ConfPropostaSantanderResponse";
-        String template = "<Envelope><Body><ConfPropostaSantanderResponse><dsSaida><Documento>"
+        String contrato = "ACHDI-SOAP-ConfPropostaSantanderResponse";
+        String modelo = "<Envelope><Body><ConfPropostaSantanderResponse><dsSaida><Documento>"
                 + "<Parcelas><DescTipoPagto>Débito em Conta- Plano 1 x</DescTipoPagto></Parcelas>"
                 + "<ErroMsg><MsgDescricao>%s</MsgDescricao></ErroMsg>"
                 + "</Documento></dsSaida></ConfPropostaSantanderResponse></Body></Envelope>";
-        for (String notice : List.of("Os seguintes problemas foram encontrados na efetivação da proposta: ",
+        for (String aviso : List.of("Os seguintes problemas foram encontrados na efetivação da proposta: ",
                 "Item 000001 Sujeito a solicitação de Vistoria Prévia após confirmação dos dados da apólice anterior  ",
                 "Apólice anterior do item 000001 deve ser informada no caso de renovação [AJP001]")) {
-            String xml = template.formatted(notice);
-            assertEquals(xml, content(sanitize(xml, "XML", contract)));
+            String xml = modelo.formatted(aviso);
+            assertEquals(xml, content(sanitize(xml, "XML", contrato)));
             assertThrows(IllegalArgumentException.class,
-                    () -> sanitize(template.formatted(notice + "Pessoa Fictícia"), "XML", contract));
-            String quotation = xml.replace("ConfProposta", "CalcularCotacao").replace("- Plano 1 x", "");
+                    () -> sanitize(modelo.formatted(aviso + "Pessoa Fictícia"), "XML", contrato));
+            String cotacao = xml.replace("ConfProposta", "CalcularCotacao").replace("- Plano 1 x", "");
             assertThrows(IllegalArgumentException.class,
-                    () -> sanitize(quotation, "XML", "ACHDI-SOAP-CalcularCotacaoSantanderResponse"));
+                    () -> sanitize(cotacao, "XML", "ACHDI-SOAP-CalcularCotacaoSantanderResponse"));
         }
     }
 
     @Test
     void proposalDriverDocumentMatchesQuotation() throws Exception {
         String cpf = "52998224725";
-        String quotation = "{\"nomeSeguradora\":\"HDI\",\"PostBackUrl\":\"https://testador.multitabelas.com.br/cotacao\",\"CPFCondutor\":\""
+        String cotacao = "{\"nomeSeguradora\":\"HDI\",\"PostBackUrl\":\"https://testador.multitabelas.com.br/cotacao\",\"CPFCondutor\":\""
                 + cpf + "\"}";
-        String proposal = "{\"ListaCoberturas\":[],\"NumeroCPFCGC10\":\"" + cpf
+        String proposta = "{\"ListaCoberturas\":[],\"NumeroCPFCGC10\":\"" + cpf
                 + "\",\"TipoContrato05\":\"01\",\"CodigoCPFCondutor26\":\"" + cpf + "\"}";
-        var inputs = List.of(
+        var entradas = List.of(
                 new Sanitizer.Input("JSON", "ACHDI-CotacaoRequest", null, "UTF-8",
-                        Base64.getEncoder().encodeToString(quotation.getBytes(StandardCharsets.UTF_8))),
+                        Base64.getEncoder().encodeToString(cotacao.getBytes(StandardCharsets.UTF_8))),
                 new Sanitizer.Input("JSON", "AC-PropostaRequest", null, "UTF-8",
-                        Base64.getEncoder().encodeToString(proposal.getBytes(StandardCharsets.UTF_8))));
-        var result = tool.sanitize(new Sanitizer.Request(inputs, null));
-        var quoted = Catalog.JSON.readTree(Base64.getDecoder().decode(result.files().get(0).contentBase64()))
+                        Base64.getEncoder().encodeToString(proposta.getBytes(StandardCharsets.UTF_8))));
+        var resultado = tool.sanitize(new Sanitizer.Request(entradas, null));
+        var entreAspas = Catalog.JSON.readTree(Base64.getDecoder().decode(resultado.files().get(0).contentBase64()))
                 .path("CPFCondutor")
                 .asText();
-        var proposed = Catalog.JSON.readTree(Base64.getDecoder().decode(result.files().get(1).contentBase64()))
+        var proposto = Catalog.JSON.readTree(Base64.getDecoder().decode(resultado.files().get(1).contentBase64()))
                 .path("CodigoCPFCondutor26")
                 .asText();
-        assertTrue(TaxDocument.validCpf(proposed));
-        assertNotEquals(cpf, proposed);
-        assertEquals(quoted, proposed);
+        assertTrue(TaxDocument.validCpf(proposto));
+        assertNotEquals(cpf, proposto);
+        assertEquals(entreAspas, proposto);
     }
 
     @Test
     void quotationUsesClosedContractAndPreservesBusinessChoices() throws Exception {
-        String input = "{\"nomeSeguradora\":\"HDI\",\"PostBackUrl\":\"https://testador.multitabelas.com.br/cotacao\",\"NomeSegurado\":\"Pessoa Original\",\"NumeroDocumento\":\"52998224725\",\"CodigoTipoPessoa\":\"1\",\"DanosMateriais\":1e5}";
-        assertEquals(List.of("ACHDI-CotacaoRequest"), new ExportContracts().candidates(input, "JSON"));
-        String output = content(sanitize(input, "JSON", "ACHDI-CotacaoRequest"));
-        var parsed = Catalog.JSON.readTree(output);
-        assertTrue(TaxDocument.validCpf(parsed.path("NumeroDocumento").asText()));
-        assertNotEquals("52998224725", parsed.path("NumeroDocumento").asText());
-        assertEquals("1", parsed.path("CodigoTipoPessoa").asText());
-        assertTrue(output.contains("1e5"));
-        assertTrue(output.contains("https://testador.multitabelas.com.br/cotacao"));
+        String entrada = "{\"nomeSeguradora\":\"HDI\",\"PostBackUrl\":\"https://testador.multitabelas.com.br/cotacao\",\"NomeSegurado\":\"Pessoa Original\",\"NumeroDocumento\":\"52998224725\",\"CodigoTipoPessoa\":\"1\",\"DanosMateriais\":1e5}";
+        assertEquals(List.of("ACHDI-CotacaoRequest"), new ExportContracts().candidates(entrada, "JSON"));
+        String saida = content(sanitize(entrada, "JSON", "ACHDI-CotacaoRequest"));
+        var interpretado = Catalog.JSON.readTree(saida);
+        assertTrue(TaxDocument.validCpf(interpretado.path("NumeroDocumento").asText()));
+        assertNotEquals("52998224725", interpretado.path("NumeroDocumento").asText());
+        assertEquals("1", interpretado.path("CodigoTipoPessoa").asText());
+        assertTrue(saida.contains("1e5"));
+        assertTrue(saida.contains("https://testador.multitabelas.com.br/cotacao"));
         assertThrows(IllegalArgumentException.class,
-                () -> sanitize(input.replace("\"HDI\"", "\"HDI\",\"CampoNovo\":\"original\""), "JSON",
+                () -> sanitize(entrada.replace("\"HDI\"", "\"HDI\",\"CampoNovo\":\"original\""), "JSON",
                         "ACHDI-CotacaoRequest"));
     }
 
     @Test
     void nilIsPreservedAndCannotHideContent() {
-        String input = "<Envelope xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'><Body><CalcularCotacaoSantander><dsEntrada><Documento><Cliente><NomeSocialCliente xsi:nil='true'/></Cliente></Documento></dsEntrada></CalcularCotacaoSantander></Body></Envelope>";
-        assertEquals(input, content(sanitize(input, "XML", "ACHDI-SOAP-CalcularCotacaoSantander")));
+        String entrada = "<Envelope xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'><Body><CalcularCotacaoSantander><dsEntrada><Documento><Cliente><NomeSocialCliente xsi:nil='true'/></Cliente></Documento></dsEntrada></CalcularCotacaoSantander></Body></Envelope>";
+        assertEquals(entrada, content(sanitize(entrada, "XML", "ACHDI-SOAP-CalcularCotacaoSantander")));
         assertThrows(IllegalArgumentException.class,
-                () -> sanitize(input.replace("xsi:nil='true'/>", "xsi:nil='true'>Pessoa</NomeSocialCliente>"), "XML",
+                () -> sanitize(entrada.replace("xsi:nil='true'/>", "xsi:nil='true'>Pessoa</NomeSocialCliente>"), "XML",
                         "ACHDI-SOAP-CalcularCotacaoSantander"));
         assertThrows(IllegalArgumentException.class,
-                () -> sanitize(input.replace("xsi:nil='true'", "cpf='52998224725'"), "XML",
+                () -> sanitize(entrada.replace("xsi:nil='true'", "cpf='52998224725'"), "XML",
                         "ACHDI-SOAP-CalcularCotacaoSantander"));
     }
 
     @Test
     void proposalBankAndSoapAreCoherent() throws Exception {
-        String body = "1234567", branch = "1234", dv = BankAccounts.dv033(branch, body);
-        String input = "{\"ListaCoberturas\":[],\"NumeroCPFCGC10\":\"52998224725\",\"TipoContrato05\":\"01\",\"NumeroBancoContaCorrenteCliente05\":\"0033\",\"NumeroAgenciaContaCorrenteCliente05\":\"1234\",\"NumeroContaCorrenteCliente05\":\"0000"
-                + body + dv + "\"}";
-        String output = content(sanitize(input, "JSON", "AC-PropostaRequest"));
-        var node = Catalog.JSON.readTree(output);
-        String account = node.path("NumeroContaCorrenteCliente05").asText();
-        assertEquals(12, account.length());
-        assertEquals("0000", account.substring(0, 4));
-        assertEquals(dv, account.substring(11));
-        assertEquals(dv, BankAccounts.dv033(branch, account.substring(4, 11)));
-        assertEquals("0033", node.path("NumeroBancoContaCorrenteCliente05").asText());
-        assertEquals(branch, node.path("NumeroAgenciaContaCorrenteCliente05").asText());
+        String corpo = "1234567", ramo = "1234", dv = BankAccounts.dv033(ramo, corpo);
+        String entrada = "{\"ListaCoberturas\":[],\"NumeroCPFCGC10\":\"52998224725\",\"TipoContrato05\":\"01\",\"NumeroBancoContaCorrenteCliente05\":\"0033\",\"NumeroAgenciaContaCorrenteCliente05\":\"1234\",\"NumeroContaCorrenteCliente05\":\"0000"
+                + corpo + dv + "\"}";
+        String saida = content(sanitize(entrada, "JSON", "AC-PropostaRequest"));
+        var no = Catalog.JSON.readTree(saida);
+        String conta = no.path("NumeroContaCorrenteCliente05").asText();
+        assertEquals(12, conta.length());
+        assertEquals("0000", conta.substring(0, 4));
+        assertEquals(dv, conta.substring(11));
+        assertEquals(dv, BankAccounts.dv033(ramo, conta.substring(4, 11)));
+        assertEquals("0033", no.path("NumeroBancoContaCorrenteCliente05").asText());
+        assertEquals(ramo, no.path("NumeroAgenciaContaCorrenteCliente05").asText());
     }
 
     @Test
     void whitespaceAroundPlateAndObservationSequenceRemainLiteral() {
-        String input = "<xmlEntrada><numeroPlacaAuto20>  ABC1D23 </numeroPlacaAuto20><sequenciaObservacao07>0012</sequenciaObservacao07></xmlEntrada>";
-        String output = content(sanitize(input, "XML", null));
-        assertTrue(output.contains("<numeroPlacaAuto20>  ABC"));
-        assertTrue(output.contains(" </numeroPlacaAuto20>"));
-        assertTrue(output.contains("<sequenciaObservacao07>0012</sequenciaObservacao07>"));
+        String entrada = "<xmlEntrada><numeroPlacaAuto20>  ABC1D23 </numeroPlacaAuto20><sequenciaObservacao07>0012</sequenciaObservacao07></xmlEntrada>";
+        String saida = content(sanitize(entrada, "XML", null));
+        assertTrue(saida.contains("<numeroPlacaAuto20>  ABC"));
+        assertTrue(saida.contains(" </numeroPlacaAuto20>"));
+        assertTrue(saida.contains("<sequenciaObservacao07>0012</sequenciaObservacao07>"));
     }
 
     @Test
     void onlyStructuredMessagesArePreserved() {
-        assertTrue(AchdiPolicies.accepted("ACHDI_COVERAGE_MESSAGE",
+        assertTrue(AchdiPolicies.isValorAceito("ACHDI_COVERAGE_MESSAGE",
                 "DETALHES DA SEGURADORA/nRCF-V DM \\ R$ 100.000,00 \\ R$ 20,00/n"));
-        assertFalse(AchdiPolicies.accepted("ACHDI_COVERAGE_MESSAGE",
+        assertFalse(AchdiPolicies.isValorAceito("ACHDI_COVERAGE_MESSAGE",
                 "DETALHES DA SEGURADORA/nRCF-V DM \\ Pessoa Original/n"));
-        assertFalse(AchdiPolicies.accepted("ACHDI_COVERAGE_MESSAGE", "DETALHES DA SEGURADORA/nIOF: 1,0%\u4e00/n"));
-        assertFalse(AchdiPolicies.accepted("ACHDI_CALLBACK",
+        assertFalse(AchdiPolicies.isValorAceito("ACHDI_COVERAGE_MESSAGE", "DETALHES DA SEGURADORA/nIOF: 1,0%\u4e00/n"));
+        assertFalse(AchdiPolicies.isValorAceito("ACHDI_CALLBACK",
                 "https://testador.multitabelas.com.br/cotacao?cpf=52998224725"));
         assertTrue(
-                AchdiPolicies.partnerBusiness("Renavan: - Renavam do item 000001 - Numero do RENAVAM esta incorreto."));
-        assertFalse(AchdiPolicies.partnerBusiness("Renavan: - Renavam 12345678901 incorreto para Pessoa Original"));
+                AchdiPolicies.isMensagemDeNegocioDoParceiro("Renavan: - Renavam do item 000001 - Numero do RENAVAM esta incorreto."));
+        assertFalse(AchdiPolicies.isMensagemDeNegocioDoParceiro("Renavan: - Renavam 12345678901 incorreto para Pessoa Original"));
     }
 
     @Test

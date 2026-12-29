@@ -19,455 +19,503 @@ import static br.com.speedyofficer.datalab.model.Model.*;
 
 public final class Validator {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public Validator(Catalog c) {
-        catalog = c;
+    public Validator(Catalog catalogo) {
+        catalogoDeContratos = catalogo;
     }
 
     public ValidationResult validate(ScenarioBundle bundle, boolean base) {
-        List<Check> checks = new ArrayList<>();
+        List<Check> verificacoes = new ArrayList<>();
         if (!base) {
-            Set<String> completed = new HashSet<>();
-            Set<String> names = new HashSet<>();
-            for (Artifact a : bundle.artifacts()) {
-                names.add(a.name());
+            Set<String> concluidos = new HashSet<>();
+            Set<String> nomes = new HashSet<>();
+
+            for (Artifact artefato : bundle.artifacts()) {
+                nomes.add(artefato.name());
             }
-            for (Step step : bundle.steps()) {
-                if (!completed.add(step.id()) || step.id().endsWith("-duplicate")) {
-                    error(checks, "JOURNEY_DUPLICATE", step.id(), "Ocorrencia duplicada por mutacao");
+
+            for (Step passo : bundle.steps()) {
+                if (!concluidos.add(passo.id()) || passo.id().endsWith("-duplicate")) {
+                    registrarErro(verificacoes, "JOURNEY_DUPLICATE", passo.id(), "Ocorrencia duplicada por mutacao");
                 }
-                for (String dependency : step.dependsOn()) {
-                    if (!completed.contains(dependency) || dependency.equals(step.id())) {
-                        error(checks, "JOURNEY_REFERENCE", step.id(),
-                                "Pre-condicao ausente ou fora de ordem: " + dependency);
+
+                for (String dependencia : passo.dependsOn()) {
+                    if (!concluidos.contains(dependencia) || dependencia.equals(passo.id())) {
+                        registrarErro(verificacoes, "JOURNEY_REFERENCE", passo.id(),
+                                "Pre-condicao ausente ou fora de ordem: " + dependencia);
                     }
                 }
-                for (String artifact : step.artifacts()) {
-                    if (!names.contains(artifact)) {
-                        error(checks, "JOURNEY_ARTIFACT", step.id(), "Artefato referenciado ausente");
+
+                for (String nomeArtefato : passo.artifacts()) {
+                    if (!nomes.contains(nomeArtefato)) {
+                        registrarErro(verificacoes, "JOURNEY_ARTIFACT", passo.id(), "Artefato referenciado ausente");
                     }
                 }
             }
         }
-        for (Artifact a : bundle.artifacts()) {
-            byte[] bytes = Base64.getDecoder().decode(base ? a.baseContentBase64() : a.contentBase64());
-            if (!Synthetic.hash(bytes).equals(base ? a.baseSha256() : a.sha256())) {
-                error(checks, "HASH", a.name(), "Hash divergente");
+
+        for (Artifact artefato : bundle.artifacts()) {
+            byte[] bytes = Base64.getDecoder().decode(base ? artefato.baseContentBase64() : artefato.contentBase64());
+            if (!Synthetic.hash(bytes).equals(base ? artefato.baseSha256() : artefato.sha256())) {
+                registrarErro(verificacoes, "HASH", artefato.name(), "Hash divergente");
             }
-            String text;
+            String texto;
             try {
-                text = Charset.forName(a.encoding())
+                texto = Charset.forName(artefato.encoding())
                         .newDecoder()
                         .onMalformedInput(CodingErrorAction.REPORT)
                         .onUnmappableCharacter(CodingErrorAction.REPORT)
                         .decode(ByteBuffer.wrap(bytes))
                         .toString();
-            } catch (CharacterCodingException e) {
-                error(checks, "ENCODING", a.name(), "Bytes incompatíveis com " + a.encoding());
+            } catch (CharacterCodingException excecao) {
+                registrarErro(verificacoes, "ENCODING", artefato.name(), "Bytes incompatíveis com " + artefato.encoding());
                 continue;
             }
-            if (text.indexOf('\0') >= 0) {
-                error(checks, "CONTROL", a.name(), "Byte NUL inesperado");
+            if (texto.indexOf('\0') >= 0) {
+                registrarErro(verificacoes, "CONTROL", artefato.name(), "Byte NUL inesperado");
             }
+
             try {
-                if (a.format().equals("JSON")) {
-                    ObjectMapper strict = Catalog.JSON.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
-                    JsonNode node = strict.readTree(text);
-                    if (node == null || !node.isObject()) {
+                if (artefato.format().equals("JSON")) {
+                    ObjectMapper estrito = Catalog.JSON.copy().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+                    JsonNode no = estrito.readTree(texto);
+                    if (no == null || !no.isObject()) {
                         throw new IOException("Raiz deve ser objeto");
                     }
-                    String contract = switch (a.movement()) {
+
+                    String contrato = switch (artefato.movement()) {
                         case "COTACAO" -> "CotacaoRequest";
                         case "CRIVO" -> "CrivoRequest";
                         case "VISTORIA" -> "VistoriaRequest";
                         default -> "PropostaRequest";
                     };
-                    for (JsonNode f : catalog.fields(contract)) {
-                        String key = f.path("name").asText();
-                        JsonNode v = node.get(key);
-                        if (f.path("required").asBoolean()
-                                && (v == null || v.isNull() || (v.isTextual() && v.asText().isBlank()))) {
-                            error(checks, "REQUIRED", a.name() + ":" + key, "Campo obrigatório ausente ou vazio");
+
+                    for (JsonNode campoCatalogo : catalogoDeContratos.fields(contrato)) {
+                        String chave = campoCatalogo.path("name").asText();
+                        JsonNode noJson = no.get(chave);
+                        if (campoCatalogo.path("required").asBoolean()
+                                && (noJson == null || noJson.isNull() || (noJson.isTextual()
+                                    && noJson.asText().isBlank()))) {
+                            registrarErro(verificacoes, "REQUIRED", artefato.name() + ":" + chave,
+                                    "Campo obrigatório ausente ou vazio");
                         }
-                        if (v == null || v.isNull() || v.asText().isEmpty()) {
+                        if (noJson == null || noJson.isNull() || noJson.asText().isEmpty()) {
                             continue;
                         }
-                        if (f.hasNonNull("maxLength") && v.asText().length() > f.path("maxLength").asInt()) {
-                            error(checks, "LENGTH", a.name() + ":" + key, "Tamanho acima do contrato");
+                        if (campoCatalogo.hasNonNull("maxLength")
+                                && noJson.asText().length() > campoCatalogo.path("maxLength").asInt()) {
+                            registrarErro(verificacoes, "LENGTH", artefato.name() + ":" + chave,
+                                    "Tamanho acima do contrato");
                         }
-                        JsonNode domain = f.path("allowedValues");
-                        if (domain.isArray() && !domain.isEmpty()) {
-                            boolean found = false;
-                            for (JsonNode d : domain) {
-                                if (d.asText().equals(v.asText()) || (v.isIntegralNumber() && d.asText().matches("\\d+")
-                                        && Long.parseLong(d.asText()) == v.asLong())) {
-                                    found = true;
+
+                        JsonNode dominio = campoCatalogo.path("allowedValues");
+                        if (dominio.isArray() && !dominio.isEmpty()) {
+                            boolean pertenceAoDominio = false;
+                            for (JsonNode definicaoCampo : dominio) {
+                                if (definicaoCampo.asText().equals(noJson.asText()) || (noJson.isIntegralNumber()
+                                        && definicaoCampo.asText().matches("\\d+")
+                                        && Long.parseLong(definicaoCampo.asText()) == noJson.asLong())) {
+                                    pertenceAoDominio = true;
                                 }
                             }
-                            if (!found) {
-                                error(checks, "DOMAIN", a.name() + ":" + key, "Valor fora do dominio");
+                            if (!pertenceAoDominio) {
+                                registrarErro(verificacoes, "DOMAIN", artefato.name() + ":" + chave,
+                                        "Valor fora do dominio");
                             }
                         }
-                        String type = f.path("type").asText();
-                        if ((type.equals("Long") || type.equals("Integer")) && !v.isIntegralNumber()) {
-                            error(checks, "TYPE", a.name() + ":" + key, "Valor deve ser inteiro");
+
+                        String tipo = campoCatalogo.path("type").asText();
+                        if ((tipo.equals("Long") || tipo.equals("Integer")) && !noJson.isIntegralNumber()) {
+                            registrarErro(verificacoes, "TYPE", artefato.name() + ":" + chave, "Valor deve ser inteiro");
                         }
-                        if (type.equals("String") && !v.isTextual()) {
-                            error(checks, "TYPE", a.name() + ":" + key, "Valor deve ser texto");
+                        if (tipo.equals("String") && !noJson.isTextual()) {
+                            registrarErro(verificacoes, "TYPE", artefato.name() + ":" + chave, "Valor deve ser texto");
                         }
                     }
-                    financial(node, checks, a.name());
-                } else if (a.format().equals("XML")) {
-                    var factory = DocumentBuilderFactory.newInstance();
-                    factory.setNamespaceAware(true);
-                    factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-                    factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-                    factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-                    var builder = factory.newDocumentBuilder();
-                    builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler() {
+                    validarValoresFinanceiros(no, verificacoes, artefato.name());
+                } else if (artefato.format().equals("XML")) {
+                    var fabrica = DocumentBuilderFactory.newInstance();
+                    fabrica.setNamespaceAware(true);
+                    fabrica.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                    fabrica.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                    fabrica.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                    var construtor = fabrica.newDocumentBuilder();
+                    construtor.setErrorHandler(new org.xml.sax.helpers.DefaultHandler() {
 
                         @Override
-                        public void fatalError(SAXParseException e) throws SAXException {
-                            throw e;
+                        public void fatalError(SAXParseException excecao) throws SAXException {
+                            throw excecao;
                         }
 
                         @Override
-                        public void error(SAXParseException e) throws SAXException {
-                            throw e;
+                        public void error(SAXParseException excecao) throws SAXException {
+                            throw excecao;
                         }
                     });
-                    var doc = builder.parse(new ByteArrayInputStream(bytes));
-                    if (!"xmlEntrada".equals(doc.getDocumentElement().getLocalName())) {
+                    var documento = construtor.parse(new ByteArrayInputStream(bytes));
+                    if (!"xmlEntrada".equals(documento.getDocumentElement().getLocalName())) {
                         if (!"http://schemas.xmlsoap.org/soap/envelope/"
-                                .equals(doc.getDocumentElement().getNamespaceURI())) {
-                            error(checks, "NAMESPACE", a.name(), "Namespace SOAP inválido");
+                                .equals(documento.getDocumentElement().getNamespaceURI())) {
+                            registrarErro(verificacoes, "NAMESPACE", artefato.name(), "Namespace SOAP inválido");
                         }
-                        var inner = doc.getElementsByTagName("xmlEntrada");
-                        if (inner.getLength() != 1) {
-                            error(checks, "XML_PARAMETER", a.name(), "Esperado um xmlEntrada");
+
+                        var interno = documento.getElementsByTagName("xmlEntrada");
+                        if (interno.getLength() != 1) {
+                            registrarErro(verificacoes, "XML_PARAMETER", artefato.name(), "Esperado um xmlEntrada");
                         } else {
-                            builder.parse(new InputSource(new StringReader(inner.item(0).getTextContent())));
+                            construtor.parse(new InputSource(new StringReader(interno.item(0).getTextContent())));
                         }
                     }
                     if (base) {
-                        for (Step step : bundle.steps()) {
-                            if (step.artifacts().contains(a.name())
-                                    && bundle.resolved().containsKey(step.id() + ".payload")) {
-                                financial(Catalog.JSON.valueToTree(bundle.resolved().get(step.id() + ".payload")),
-                                        checks, a.name());
+                        for (Step passo : bundle.steps()) {
+                            if (passo.artifacts().contains(artefato.name())
+                                    && bundle.resolved().containsKey(passo.id() + ".payload")) {
+                                validarValoresFinanceiros(Catalog.JSON.valueToTree(bundle.resolved().get(passo.id()
+                                        + ".payload")),
+                                        verificacoes, artefato.name());
                             }
                         }
                     }
                 } else {
-                    batch(a, text, checks, bundle.spec().product());
+                    validarBatch(artefato, texto, verificacoes, bundle.spec().product());
                 }
-            } catch (Exception e) {
-                error(checks, "SYNTAX", a.name(), "Documento ou estrutura inválida: " + e.getClass().getSimpleName());
+            } catch (Exception excecao) {
+                registrarErro(verificacoes, "SYNTAX", artefato.name(), "Documento ou estrutura inválida: "
+                        + excecao.getClass().getSimpleName());
             }
         }
-        checks.add(new Check("RUNTIME_REQUIRED", "INFO", "bundle",
+        verificacoes.add(new Check("RUNTIME_REQUIRED", "INFO", "bundle",
                 "Validacao estatica nao certifica cadastro, persistencia ou aceite de negocio."));
-        return new ValidationResult(checks.stream().noneMatch(c -> c.severity().equals("ERROR")), "STATIC",
-                List.copyOf(checks));
+        return new ValidationResult(verificacoes.stream().noneMatch(verificacao ->
+                verificacao.severity().equals("ERROR")), "STATIC",
+                List.copyOf(verificacoes));
     }
 
-    private void financial(JsonNode n, List<Check> checks, String target) {
-        if (!n.has("ListaParcelas")) {
+    private void validarValoresFinanceiros(JsonNode noJson, List<Check> verificacoes, String alvo) {
+        if (!noJson.has("ListaParcelas")) {
             return;
         }
-        long total = 0, prem = 0, iof = 0;
-        for (JsonNode p : n.path("ListaParcelas")) {
-            total += p.path("ValorTotalParcela15").asLong();
-            prem += p.path("ValorPremioLiquido15").asLong();
-            iof += p.path("ValorIOF15").asLong();
+
+        long total = 0, premio = 0, iof = 0;
+        for (JsonNode perfilJson : noJson.path("ListaParcelas")) {
+            total += perfilJson.path("ValorTotalParcela15").asLong();
+            premio += perfilJson.path("ValorPremioLiquido15").asLong();
+            iof += perfilJson.path("ValorIOF15").asLong();
         }
-        if (total != n.path("ValorTotalPremio06").asLong() || prem != n.path("ValorPremioLiquido06").asLong()
-                || iof != n.path("ValorIOF06").asLong()) {
-            error(checks, "TOTALS", target, "Soma das parcelas difere dos totais");
+        if (total != noJson.path("ValorTotalPremio06").asLong() || premio != noJson.path("ValorPremioLiquido06").asLong()
+                || iof != noJson.path("ValorIOF06").asLong()) {
+            registrarErro(verificacoes, "TOTALS", alvo, "Soma das parcelas difere dos totais");
         }
-        if (n.path("QuantidadeParcelas05").asInt() != n.path("ListaParcelas").size()) {
-            error(checks, "INSTALLMENTS", target, "Quantidade de parcelas divergente");
+        if (noJson.path("QuantidadeParcelas05").asInt() != noJson.path("ListaParcelas").size()) {
+            registrarErro(verificacoes, "INSTALLMENTS", alvo, "Quantidade de parcelas divergente");
         }
+
         try {
-            if (LocalDate.parse(n.path("DataInicioVigenciaProposta05").asText())
-                    .isAfter(LocalDate.parse(n.path("DataFimVigenciaProposta05").asText()))) {
-                error(checks, "DATES", target, "Vigencias inconsistentes");
+            if (LocalDate.parse(noJson.path("DataInicioVigenciaProposta05").asText())
+                    .isAfter(LocalDate.parse(noJson.path("DataFimVigenciaProposta05").asText()))) {
+                registrarErro(verificacoes, "DATES", alvo, "Vigencias inconsistentes");
             }
-        } catch (Exception e) {
-            error(checks, "DATES", target, "Data invalida");
+        } catch (Exception excecao) {
+            registrarErro(verificacoes, "DATES", alvo, "Data invalida");
         }
     }
 
-    private void batch(Artifact a, String text, List<Check> checks, String product) {
-        String id = catalog.layoutFor(product, a.movement(), a.direction());
-        JsonNode layout = catalog.layout(id);
-        String[] lines = text.split("\\r\\n", -1);
-        int count = lines.length - (text.endsWith("\r\n") ? 1 : 0);
-        int headerCount = 0;
-        Set<String> present = new HashSet<>();
-        var personTypes = Record13Layouts.originalTypes(text);
-        boolean saFinanced = product.equals("SA") && a.direction().equals("IDA") && Arrays.stream(lines)
-                .anyMatch(l -> l.startsWith("05") && l.length() >= 57 && l.substring(53, 57).equals("1863"));
-        Set<String> saCoverages = new HashSet<>();
-        Set<String> saPayments = new HashSet<>();
-        boolean saDoc = product.equals("SA") && a.direction().equals("VOLTA") && id.endsWith("Apolice");
-        Map<String, Long> ctAmounts = new HashMap<>();
-        long crTotal = 0, crPremium = 0, crIof = 0;
-        int crCount = 0;
-        Set<Long> crNumbers = new HashSet<>();
-        for (int i = 0; i < count; i++) {
-            String line = lines[i];
-            String target = a.name() + ":" + (i + 1);
-            if (line.length() < 2) {
-                error(checks, "EMPTY_LINE", target, "Linha vazia ou curta");
+    private void validarBatch(Artifact artefato, String texto, List<Check> verificacoes, String produto) {
+        String identificador = catalogoDeContratos.layoutFor(produto, artefato.movement(), artefato.direction());
+        JsonNode layout = catalogoDeContratos.layout(identificador);
+        String[] linhas = texto.split("\\r\\n", -1);
+        int quantidade = linhas.length - (texto.endsWith("\r\n") ? 1 : 0);
+        int quantidadeCabecalhos = 0;
+        Set<String> presente = new HashSet<>();
+        var tiposPessoa = Record13Layouts.originalTypes(texto);
+        boolean saFinanciado = produto.equals("SA") && artefato.direction().equals("IDA") && Arrays.stream(linhas)
+                .anyMatch(linhaRegistro -> linhaRegistro.startsWith("05") && linhaRegistro.length() >= 57
+                    && linhaRegistro.substring(53, 57).equals("1863"));
+        Set<String> coberturasSa = new HashSet<>();
+        Set<String> pagamentosSa = new HashSet<>();
+        boolean documentoSa = produto.equals("SA") && artefato.direction().equals("VOLTA")
+                && identificador.endsWith("Apolice");
+        Map<String, Long> valoresCt = new HashMap<>();
+        long totalCr = 0, premioCr = 0, iofCr = 0;
+        int quantidadeCr = 0;
+        Set<Long> numerosCr = new HashSet<>();
+
+        for (int indice = 0; indice < quantidade; indice++) {
+            String linha = linhas[indice];
+            String alvo = artefato.name() + ":" + (indice + 1);
+            if (linha.length() < 2) {
+                registrarErro(verificacoes, "EMPTY_LINE", alvo, "Linha vazia ou curta");
                 continue;
             }
-            String code = line.substring(0, 2);
-            present.add(code);
-            JsonNode record = null;
-            for (JsonNode r : layout.path("registros")) {
-                if (r.path("codigo").asText().equals(code)) {
-                    record = r;
+
+            String codigo = linha.substring(0, 2);
+            presente.add(codigo);
+            JsonNode registro = null;
+
+            for (JsonNode registroCatalogo : layout.path("registros")) {
+                if (registroCatalogo.path("codigo").asText().equals(codigo)) {
+                    registro = registroCatalogo;
                 }
             }
-            if (record == null) {
-                error(checks, "RECORD", target, "Registro desconhecido");
+            if (registro == null) {
+                registrarErro(verificacoes, "RECORD", alvo, "Registro desconhecido");
                 continue;
             }
+
             try {
-                record = code.equals("13") && Record13Layouts.supports(id)
-                        ? Record13Layouts.view(id, personTypes.getOrDefault(line.substring(2, 14), "UNKNOWN"), line)
-                        : PositionalVariants.record(id, record, line);
-            } catch (IllegalArgumentException e) {
-                error(checks, "WIDTH", target, e.getMessage());
+                registro = codigo.equals("13") && Record13Layouts.supports(identificador)
+                        ? Record13Layouts.view(identificador, tiposPessoa.getOrDefault(linha.substring(2, 14),
+                            "UNKNOWN"), linha)
+                        : PositionalVariants.record(identificador, registro, linha);
+            } catch (IllegalArgumentException excecao) {
+                registrarErro(verificacoes, "WIDTH", alvo, excecao.getMessage());
                 continue;
             }
-            if (code.equals("HE") || code.equals("01")) {
-                headerCount++;
-                if (i != 0) {
-                    error(checks, "HEADER", target, "Header fora da primeira linha");
+            if (codigo.equals("HE") || codigo.equals("01")) {
+                quantidadeCabecalhos++;
+                if (indice != 0) {
+                    registrarErro(verificacoes, "HEADER", alvo, "Header fora da primeira linha");
                 }
             }
-            int width = 0;
-            for (JsonNode f : record.path("campos")) {
-                width = Math.max(width, f.path("fim").asInt());
+
+            int largura = 0;
+            for (JsonNode campoCatalogo : registro.path("campos")) {
+                largura = Math.max(largura, campoCatalogo.path("fim").asInt());
             }
-            if (line.length() != width) {
-                error(checks, "WIDTH", target, "Comprimento esperado " + width + ", recebido " + line.length());
+            if (linha.length() != largura) {
+                registrarErro(verificacoes, "WIDTH", alvo, "Comprimento esperado " + largura + ", recebido "
+                        + linha.length());
                 continue;
             }
-            if (saDoc && code.equals("CR")) {
-                crCount++;
+            if (documentoSa && codigo.equals("CR")) {
+                quantidadeCr++;
             }
-            Map<String, Long> crAmounts = new HashMap<>();
-            if (product.equals("SA") && a.direction().equals("VOLTA") && code.equals("HE")) {
-                if (!line.substring(10, 20).equals("0000001589")) {
-                    error(checks, "SA_DOC_INSURER", target,
+
+            Map<String, Long> valoresCr = new HashMap<>();
+            if (produto.equals("SA") && artefato.direction().equals("VOLTA") && codigo.equals("HE")) {
+                if (!linha.substring(10, 20).equals("0000001589")) {
+                    registrarErro(verificacoes, "SA_DOC_INSURER", alvo,
                             "Header exige1589 numerico nas posicoes11-20, com zeros a esquerda");
                 }
-                if (!line.substring(20, 30).matches("\\d{10}")
-                        || Long.parseLong(line.substring(20, 30)) > Integer.MAX_VALUE) {
-                    error(checks, "SA_DOC_SEQUENCE", target,
+                if (!linha.substring(20, 30).matches("\\d{10}")
+                        || Long.parseLong(linha.substring(20, 30)) > Integer.MAX_VALUE) {
+                    registrarErro(verificacoes, "SA_DOC_SEQUENCE", alvo,
                             "Sequencial exige10 digitos dentro do limite Integer Delphi");
                 }
-                if (line.substring(2, 10).isBlank()) {
-                    error(checks, "SA_DOC_DATE", target, "Data do header obrigatoria");
+                if (linha.substring(2, 10).isBlank()) {
+                    registrarErro(verificacoes, "SA_DOC_DATE", alvo, "Data do header obrigatoria");
                 }
-                String expected = switch (a.movement()) {
+
+                String esperado = switch (artefato.movement()) {
                     case "PARCELA" -> "COBRAN";
                     case "COMISSAO" -> "COMISS";
                     case "RECUSA" -> "DEV   ";
                     default -> "ENDOSS";
                 };
-                if (!line.substring(43, 49).equals(expected)) {
-                    error(checks, "SA_DOC_TYPE", target, "Tipo de arquivo incompativel com movimento");
+                if (!linha.substring(43, 49).equals(esperado)) {
+                    registrarErro(verificacoes, "SA_DOC_TYPE", alvo, "Tipo de arquivo incompativel com movimento");
                 }
             }
-            for (JsonNode f : record.path("campos")) {
-                int start = f.path("inicio").asInt() - 1, end = f.path("fim").asInt();
-                String raw = line.substring(start, end), v = raw.trim();
-                String type = f.path("tipo").asText();
-                if (product.equals("SA") && a.direction().equals("IDA")) {
-                    String field = Synthetic.normalized(f.path("nome").asText());
-                    if (field.equals("numeroproposta") && !raw.matches("0\\d{11}")) {
-                        error(checks, "SA_PROPOSAL", target + ":" + f.path("nome").asText(),
+
+            for (JsonNode campoCatalogo : registro.path("campos")) {
+                int inicio = campoCatalogo.path("inicio").asInt() - 1, fim = campoCatalogo.path("fim").asInt();
+                String bruto = linha.substring(inicio, fim), valor = bruto.trim();
+                String tipo = campoCatalogo.path("tipo").asText();
+                if (produto.equals("SA") && artefato.direction().equals("IDA")) {
+                    String campo = Synthetic.normalized(campoCatalogo.path("nome").asText());
+                    if (campo.equals("numeroproposta") && !bruto.matches("0\\d{11}")) {
+                        registrarErro(verificacoes, "SA_PROPOSAL", alvo + ":" + campoCatalogo.path("nome").asText(),
                                 "Proposta deve ocupar 12 digitos com zero inicial para o parser V4");
                     }
-                    if (code.equals("05") && field.equals("numerocotacao") && !raw.matches("\\d{10}")) {
-                        error(checks, "SA_QUOTATION", target + ":" + f.path("nome").asText(),
+                    if (codigo.equals("05") && campo.equals("numerocotacao") && !bruto.matches("\\d{10}")) {
+                        registrarErro(verificacoes, "SA_QUOTATION", alvo + ":" + campoCatalogo.path("nome").asText(),
                                 "Cotacao deve ocupar 10 digitos para StrToInt64 do conversor V4");
                     }
-                    if (code.equals("05") && field.equals("codigocanalvenda")) {
-                        boolean known = false;
-                        for (JsonNode contractField : catalog.fields("PropostaRequest")) {
-                            if (contractField.path("name").asText().equals("CodigoCanalVenda05")) {
-                                for (JsonNode allowed : contractField.path("allowedValues")) {
-                                    if (allowed.asText().equals(raw)) {
-                                        known = true;
+                    if (codigo.equals("05") && campo.equals("codigocanalvenda")) {
+                        boolean canalNoDominio = false;
+                        for (JsonNode campoContrato : catalogoDeContratos.fields("PropostaRequest")) {
+                            if (campoContrato.path("name").asText().equals("CodigoCanalVenda05")) {
+                                for (JsonNode permitido : campoContrato.path("allowedValues")) {
+                                    if (permitido.asText().equals(bruto)) {
+                                        canalNoDominio = true;
                                     }
                                 }
                             }
                         }
-                        if (!raw.matches("\\d{3}") || !known) {
-                            error(checks, "SA_SALES_CHANNEL", target + ":" + f.path("nome").asText(),
+                        if (!bruto.matches("\\d{3}") || !canalNoDominio) {
+                            registrarErro(verificacoes, "SA_SALES_CHANNEL", alvo + ":"
+                                    + campoCatalogo.path("nome").asText(),
                                     "Canal exige 3 digitos do dominio CanalDeVenda; cadastro SQL deve existir no ambiente");
                         }
                     }
-                    if (List.of("06", "15").contains(code) && field.equals("codigoformapagamento")) {
-                        saPayments.add(raw);
-                        if (!Set.of("02", "05", "06").contains(raw)) {
-                            error(checks, "SA_PAYMENT", target + ":" + f.path("nome").asText(),
+                    if (List.of("06", "15").contains(codigo) && campo.equals("codigoformapagamento")) {
+                        pagamentosSa.add(bruto);
+                        if (!Set.of("02", "05", "06").contains(bruto)) {
+                            registrarErro(verificacoes, "SA_PAYMENT", alvo + ":" + campoCatalogo.path("nome").asText(),
                                     "Pagamento SA batch exige02/05/06 para depara Santander->MCS->HDI");
                         }
                     }
-                    if (saFinanced && code.equals("90") && field.equals("textomensagem")
-                            && !v.split(";", -1)[0].matches("\\d+")) {
-                        error(checks, "SA_PACKAGE", target + ":" + f.path("nome").asText(),
+                    if (saFinanciado && codigo.equals("90") && campo.equals("textomensagem")
+                            && !valor.split(";", -1)[0].matches("\\d+")) {
+                        registrarErro(verificacoes, "SA_PACKAGE", alvo + ":" + campoCatalogo.path("nome").asText(),
                                 "Mensagem90 deve iniciar com pacote numerico seguido de campos separados por ponto e virgula");
                     }
-                    if (saFinanced && code.equals("50") && field.equals("codigocoberturaseguro")) {
-                        saCoverages.add(v);
+                    if (saFinanciado && codigo.equals("50") && campo.equals("codigocoberturaseguro")) {
+                        coberturasSa.add(valor);
                     }
-                    if (code.equals("05") && field.equals("codigoproduto") && !Set
+                    if (codigo.equals("05") && campo.equals("codigoproduto") && !Set
                             .of("1863", "1585", "1586", "1760", "1761", "1724", "0255", "0256", "0995", "1050", "1770",
                                     "1771", "1948")
-                            .contains(v)) {
-                        error(checks, "SA_PRODUCT", target + ":" + f.path("nome").asText(),
+                            .contains(valor)) {
+                        registrarErro(verificacoes, "SA_PRODUCT", alvo + ":" + campoCatalogo.path("nome").asText(),
                                 "Produto rejeitado por TPropostaTipada.ValidaProdutoAuto");
                     }
                 }
-                if ((type.equals("NUMERO") || type.equals("DECIMAL")) && !v.matches("[+-]?\\d+(?:[.,]\\d+)?")) {
-                    error(checks, "NUMBER", target + ":" + f.path("nome").asText(), "Numero invalido");
+                if ((tipo.equals("NUMERO") || tipo.equals("DECIMAL")) && !valor.matches("[+-]?\\d+(?:[.,]\\d+)?")) {
+                    registrarErro(verificacoes, "NUMBER", alvo + ":" + campoCatalogo.path("nome").asText(),
+                            "Numero invalido");
                 }
-                if (type.equals("DATA") && !v.isEmpty()) {
+                if (tipo.equals("DATA") && !valor.isEmpty()) {
                     try {
-                        LocalDate.parse(v, DateTimeFormatter
-                                .ofPattern(f.path("format").asText("").equalsIgnoreCase("YYYY-MM-DD") ? "uuuu-MM-dd"
-                                        : v.length() == 8 ? "ddMMuuuu" : "dd/MM/uuuu")
+                        LocalDate.parse(valor, DateTimeFormatter
+                                .ofPattern(campoCatalogo.path("format").asText("").equalsIgnoreCase("YYYY-MM-DD")
+                                    ? "uuuu-MM-dd"
+                                        : valor.length() == 8 ? "ddMMuuuu" : "dd/MM/uuuu")
                                 .withResolverStyle(ResolverStyle.STRICT));
-                    } catch (Exception e) {
-                        error(checks, "DATE", target + ":" + f.path("nome").asText(), "Data invalida");
+                    } catch (Exception excecao) {
+                        registrarErro(verificacoes, "DATE", alvo + ":" + campoCatalogo.path("nome").asText(),
+                                "Data invalida");
                     }
                 }
-                String name = f.path("nome").asText();
-                if ((code.equals("01") && name.equals("quantidadeRegistrosArquivo"))
-                        || (code.equals("TR") && name.equals("quantidadeRegistrosMovimento"))) {
-                    if (!v.matches("\\d+") || Long.parseLong(v) != count) {
-                        error(checks, "COUNT", target, "Contagem divergente");
+
+                String nome = campoCatalogo.path("nome").asText();
+                if ((codigo.equals("01") && nome.equals("quantidadeRegistrosArquivo"))
+                        || (codigo.equals("TR") && nome.equals("quantidadeRegistrosMovimento"))) {
+                    if (!valor.matches("\\d+") || Long.parseLong(valor) != quantidade) {
+                        registrarErro(verificacoes, "COUNT", alvo, "Contagem divergente");
                     }
                 }
-                if (product.equals("SA") && a.direction().equals("VOLTA")) {
-                    String field = Synthetic.normalized(name);
-                    if (saDoc && raw.matches("\\d+") && raw.length() <= 15) {
-                        long amount = Long.parseLong(raw);
-                        if (code.equals("CT")) {
-                            ctAmounts.put(field, amount);
+                if (produto.equals("SA") && artefato.direction().equals("VOLTA")) {
+                    String campo = Synthetic.normalized(nome);
+                    if (documentoSa && bruto.matches("\\d+") && bruto.length() <= 15) {
+                        long valorMonetario = Long.parseLong(bruto);
+                        if (codigo.equals("CT")) {
+                            valoresCt.put(campo, valorMonetario);
                         }
-                        if (code.equals("CR")) {
-                            crAmounts.put(field, amount);
-                            if (field.equals("valordovencimento")) {
-                                crTotal += amount;
-                                if (amount == 0) {
-                                    error(checks, "SA_DOC_INSTALLMENT_VALUE", target,
+                        if (codigo.equals("CR")) {
+                            valoresCr.put(campo, valorMonetario);
+                            if (campo.equals("valordovencimento")) {
+                                totalCr += valorMonetario;
+                                if (valorMonetario == 0) {
+                                    registrarErro(verificacoes, "SA_DOC_INSTALLMENT_VALUE", alvo,
                                             "Valor total da parcela deve ser positivo");
                                 }
                             }
-                            if (field.equals("valorliquido")) {
-                                crPremium += amount;
+                            if (campo.equals("valorliquido")) {
+                                premioCr += valorMonetario;
                             }
-                            if (field.equals("valoriof")) {
-                                crIof += amount;
+                            if (campo.equals("valoriof")) {
+                                iofCr += valorMonetario;
                             }
-                            if (field.equals("numeroparcela") && (amount < 1 || !crNumbers.add(amount))) {
-                                error(checks, "SA_DOC_INSTALLMENT_NUMBER", target,
+                            if (campo.equals("numeroparcela") && (valorMonetario < 1 || !numerosCr.add(valorMonetario))) {
+                                registrarErro(verificacoes, "SA_DOC_INSTALLMENT_NUMBER", alvo,
                                         "Numero de parcela invalido ou duplicado");
                             }
                         }
                     }
-                    if (code.equals("TR") && field.equals("quantidadederegistrosdemovimento")
-                            && (!raw.matches("\\d+") || Long.parseLong(raw) != count)) {
-                        error(checks, "COUNT", target, "Trailer deve contar todas as linhas, incluindo HE/TR");
+                    if (codigo.equals("TR") && campo.equals("quantidadederegistrosdemovimento")
+                            && (!bruto.matches("\\d+") || Long.parseLong(bruto) != quantidade)) {
+                        registrarErro(verificacoes, "COUNT", alvo, "Trailer deve contar todas as linhas, incluindo HE/TR");
                     }
-                    if (code.equals("CT") && field.startsWith("codigodotipodecontrato")
-                            && !Set.of("01", "02", "03", "05", "06").contains(raw)) {
-                        error(checks, "SA_DOC_CONTRACT", target, "Contrato DOC exige01/02/03/05/06 no parser SA");
+                    if (codigo.equals("CT") && campo.startsWith("codigodotipodecontrato")
+                            && !Set.of("01", "02", "03", "05", "06").contains(bruto)) {
+                        registrarErro(verificacoes, "SA_DOC_CONTRACT", alvo,
+                                "Contrato DOC exige01/02/03/05/06 no parser SA");
                     }
-                    if (field.equals("codigodaproposta") && (!raw.matches("\\d+") || raw.matches("0+"))) {
-                        error(checks, "SA_DOC_PROPOSAL", target,
+                    if (campo.equals("codigodaproposta") && (!bruto.matches("\\d+") || bruto.matches("0+"))) {
+                        registrarErro(verificacoes, "SA_DOC_PROPOSAL", alvo,
                                 "Proposta do retorno deve ser numerica e diferente de zero");
                     }
                 }
             }
-            if (saDoc && code.equals("CR")
-                    && crAmounts.getOrDefault("valordovencimento", -1L) != crAmounts.getOrDefault("valorliquido", -2L)
-                            + crAmounts.getOrDefault("valoriof", -3L) + crAmounts.getOrDefault("valoradicional", -4L)) {
-                error(checks, "SA_DOC_INSTALLMENT_TOTALS", target,
+            if (documentoSa && codigo.equals("CR")
+                    && valoresCr.getOrDefault("valordovencimento", -1L) != valoresCr.getOrDefault("valorliquido", -2L)
+                            + valoresCr.getOrDefault("valoriof", -3L) + valoresCr.getOrDefault("valoradicional", -4L)) {
+                registrarErro(verificacoes, "SA_DOC_INSTALLMENT_TOTALS", alvo,
                         "Total do CR deve ser premio liquido + IOF + adicional");
             }
         }
-        if (saDoc) {
-            if (crCount == 0 || ctAmounts.getOrDefault("numerodeparcelas", -1L) != crCount
-                    || crNumbers.size() != crCount || !crNumbers.contains((long) crCount)) {
-                error(checks, "SA_DOC_INSTALLMENTS", a.name(), "Quantidade/numeracao dos CR difere das parcelas CT");
+        if (documentoSa) {
+            if (quantidadeCr == 0 || valoresCt.getOrDefault("numerodeparcelas", -1L) != quantidadeCr
+                    || numerosCr.size() != quantidadeCr || !numerosCr.contains((long) quantidadeCr)) {
+                registrarErro(verificacoes, "SA_DOC_INSTALLMENTS", artefato.name(),
+                        "Quantidade/numeracao dos CR difere das parcelas CT");
             }
-            if (crTotal != crPremium + crIof || crPremium != ctAmounts.getOrDefault("valordopremioliquido", -1L)
-                    || crIof != ctAmounts.getOrDefault("valordoiof", -1L)
-                    || crTotal != ctAmounts.entrySet()
+            if (totalCr != premioCr + iofCr || premioCr != valoresCt.getOrDefault("valordopremioliquido", -1L)
+                    || iofCr != valoresCt.getOrDefault("valordoiof", -1L)
+                    || totalCr != valoresCt.entrySet()
                             .stream()
-                            .filter(e -> e.getKey().startsWith("valordopremiototal"))
+                            .filter(itemDoMapa -> itemDoMapa.getKey().startsWith("valordopremiototal"))
                             .mapToLong(Map.Entry::getValue)
                             .findFirst()
                             .orElse(-1L)) {
-                error(checks, "SA_DOC_INSTALLMENT_TOTALS", a.name(), "Soma de premio/IOF/total dos CR difere do CT");
+                registrarErro(verificacoes, "SA_DOC_INSTALLMENT_TOTALS", artefato.name(),
+                        "Soma de premio/IOF/total dos CR difere do CT");
             }
         }
-        if (headerCount != 1) {
-            error(checks, "HEADER", a.name(), "Esperado um header");
+        if (quantidadeCabecalhos != 1) {
+            registrarErro(verificacoes, "HEADER", artefato.name(), "Esperado um header");
         }
-        if (saPayments.size() > 1) {
-            error(checks, "SA_PAYMENT_MISMATCH", a.name(), "Proposta e parcelas devem ter o mesmo codigo de pagamento");
+        if (pagamentosSa.size() > 1) {
+            registrarErro(verificacoes, "SA_PAYMENT_MISMATCH", artefato.name(),
+                    "Proposta e parcelas devem ter o mesmo codigo de pagamento");
         }
-        Set<String> required = new HashSet<>();
-        if (a.direction().equals("IDA")) {
-            required.addAll(List.of("01", "05", "06", "10", "20", "21", "50"));
-        } else if (id.contains("ParcelaComissao")) {
-            required.addAll(List.of("01", "05", "15"));
-        } else if (id.contains("Parcela")) {
-            required.addAll(List.of("HE", "P2", "TR"));
-        } else if (id.contains("Comissao")) {
-            required.addAll(List.of("HE", "C4", "TR"));
-        } else if (id.contains("PropostasRecusadas")) {
-            required.addAll(product.equals("ACAllianz") ? List.of("01", "02") : List.of("HE", "CL", "CE", "TR"));
+
+        Set<String> obrigatorio = new HashSet<>();
+        if (artefato.direction().equals("IDA")) {
+            obrigatorio.addAll(List.of("01", "05", "06", "10", "20", "21", "50"));
+        } else if (identificador.contains("ParcelaComissao")) {
+            obrigatorio.addAll(List.of("01", "05", "15"));
+        } else if (identificador.contains("Parcela")) {
+            obrigatorio.addAll(List.of("HE", "P2", "TR"));
+        } else if (identificador.contains("Comissao")) {
+            obrigatorio.addAll(List.of("HE", "C4", "TR"));
+        } else if (identificador.contains("PropostasRecusadas")) {
+            obrigatorio.addAll(produto.equals("ACAllianz") ? List.of("01", "02") : List.of("HE", "CL", "CE", "TR"));
         } else {
-            required.addAll(product.equals("ACAllianz") ? List.of("01", "05") : List.of("HE", "CL", "CT", "TR"));
+            obrigatorio.addAll(produto.equals("ACAllianz") ? List.of("01", "05") : List.of("HE", "CL", "CT", "TR"));
         }
-        for (String code : required) {
-            if (!present.contains(code)) {
-                error(checks, "RECORD_MISSING", a.name(), "Registro necessário ao cenário ausente: " + code);
+
+        for (String codigo : obrigatorio) {
+            if (!presente.contains(codigo)) {
+                registrarErro(verificacoes, "RECORD_MISSING", artefato.name(),
+                        "Registro necessário ao cenário ausente: " + codigo);
             }
         }
-        if (saFinanced) {
-            if (!present.contains("90")) {
-                error(checks, "RECORD_MISSING", a.name(), "Registro90 obrigatorio para emissao SA financiado");
+        if (saFinanciado) {
+            if (!presente.contains("90")) {
+                registrarErro(verificacoes, "RECORD_MISSING", artefato.name(),
+                        "Registro90 obrigatorio para emissao SA financiado");
             }
-            if (!saCoverages.containsAll(Set.of("203", "204"))) {
-                error(checks, "SA_COVERAGE", a.name(),
+            if (!coberturasSa.containsAll(Set.of("203", "204"))) {
+                registrarErro(verificacoes, "SA_COVERAGE", artefato.name(),
                         "Danos materiais/corporais exigem coberturas203/204 no parser V4");
             }
         }
-        boolean hasTrailer = false;
-        for (JsonNode r : layout.path("registros")) {
-            if (r.path("codigo").asText().equals("TR")) {
-                hasTrailer = true;
+
+        boolean temTrailer = false;
+        for (JsonNode registroCatalogo : layout.path("registros")) {
+            if (registroCatalogo.path("codigo").asText().equals("TR")) {
+                temTrailer = true;
             }
         }
-        if (hasTrailer && (count == 0 || !lines[count - 1].startsWith("TR"))) {
-            error(checks, "TRAILER", a.name(), "Trailer TR ausente");
+        if (temTrailer && (quantidade == 0 || !linhas[quantidade - 1].startsWith("TR"))) {
+            registrarErro(verificacoes, "TRAILER", artefato.name(), "Trailer TR ausente");
         }
     }
 
-    private static void error(List<Check> checks, String code, String target, String message) {
-        checks.add(new Check(code, "ERROR", target, message));
+    private static void registrarErro(List<Check> verificacoes, String codigo, String alvo, String mensagem) {
+        verificacoes.add(new Check(codigo, "ERROR", alvo, mensagem));
     }
 }

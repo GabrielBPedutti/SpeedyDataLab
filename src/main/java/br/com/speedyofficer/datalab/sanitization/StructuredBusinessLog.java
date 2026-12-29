@@ -9,110 +9,119 @@ import com.fasterxml.jackson.databind.JsonNode;
 /** Closed field-by-field classification of the reviewed fragmented Registro90 format. */
 final class StructuredBusinessLog {
 
-    private static final String NUMBER = "[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?";
-    private static final Map<String, String> FIELDS = load();
+    private static final String PADRAO_NUMERO = "[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?";
+    private static final Map<String, String> CAMPOS_DO_LOG = carregar();
 
-    private static Map<String, String> load() {
-        try (var in = StructuredBusinessLog.class.getResourceAsStream("/catalog/sanitizer-business-log.json")) {
-            JsonNode fields = Catalog.JSON.readTree(in).path("fields");
-            Map<String, String> out = new LinkedHashMap<>();
-            fields.fields().forEachRemaining(e -> out.put(e.getKey(), e.getValue().asText()));
-            return Collections.unmodifiableMap(out);
-        } catch (Exception e) {
-            throw new IllegalStateException("Contrato de registro90 indisponivel", e);
+    private static Map<String, String> carregar() {
+        try (var entrada = StructuredBusinessLog.class.getResourceAsStream("/catalog/sanitizer-business-log.json")) {
+            JsonNode campos = Catalog.JSON.readTree(entrada).path("fields");
+            Map<String, String> saida = new LinkedHashMap<>();
+            campos.fields().forEachRemaining(itemDoMapa -> saida.put(itemDoMapa.getKey(), itemDoMapa.getValue().asText()));
+            return Collections.unmodifiableMap(saida);
+        } catch (Exception excecao) {
+            throw new IllegalStateException("Contrato de registro90 indisponivel", excecao);
         }
     }
 
-    static Map<String, String> classify(List<String> fragments, List<String> sequences) {
-        if (fragments.isEmpty() || fragments.size() > 100 || fragments.size() != sequences.size()) {
-            throw invalid();
+    static Map<String, String> classificar(List<String> fragmentos, List<String> sequencias) {
+        if (fragmentos.isEmpty() || fragmentos.size() > 100 || fragmentos.size() != sequencias.size()) {
+            throw criarErro();
         }
-        for (int i = 0; i < fragments.size(); i++) {
-            if (!sequences.get(i).equals("Registro90" + String.format(Locale.ROOT, "%02d", i + 1))
-                    || fragments.get(i).isEmpty() || fragments.get(i).length() > 224) {
-                throw invalid();
+
+        for (int indice = 0; indice < fragmentos.size(); indice++) {
+            if (!sequencias.get(indice).equals("Registro90" + String.format(Locale.ROOT, "%02d", indice + 1))
+                    || fragmentos.get(indice).isEmpty() || fragmentos.get(indice).length() > 224) {
+                throw criarErro();
             }
-            if (i < fragments.size() - 1 && fragments.get(i).length() != 224) {
-                throw invalid();
+            if (indice < fragmentos.size() - 1 && fragmentos.get(indice).length() != 224) {
+                throw criarErro();
             }
         }
-        String[] sections = String.join("", fragments).split(";", -1);
-        if (sections.length != 10 || !sections[9].isEmpty()) {
-            throw invalid();
+
+        String[] secoes = String.join("", fragmentos).split(";", -1);
+        if (secoes.length != 10 || !secoes[9].isEmpty()) {
+            throw criarErro();
         }
-        int[] arities = { 1, 1, 6, 6, 4, 3, 2, 1 };
-        for (int i = 0; i < 8; i++) {
-            String[] tuples = sections[i].split("##", -1);
-            if (tuples.length > 100 || (i < 2 || i > 5) && tuples.length != 1) {
-                throw invalid();
+
+        int[] aridades = { 1, 1, 6, 6, 4, 3, 2, 1 };
+        for (int indice = 0; indice < 8; indice++) {
+            String[] tuplas = secoes[indice].split("##", -1);
+            if (tuplas.length > 100 || (indice < 2 || indice > 5) && tuplas.length != 1) {
+                throw criarErro();
             }
-            for (String tuple : tuples) {
-                String[] values = tuple.split(":", -1);
-                if (values.length != arities[i]) {
-                    throw invalid();
+
+            for (String tupla : tuplas) {
+                String[] valores = tupla.split(":", -1);
+                if (valores.length != aridades[indice]) {
+                    throw criarErro();
                 }
-                for (String value : values) {
-                    if (value.isEmpty() || !value.matches(NUMBER)) {
-                        throw invalid();
+
+                for (String valor : valores) {
+                    if (valor.isEmpty() || !valor.matches(PADRAO_NUMERO)) {
+                        throw criarErro();
                     }
                 }
-                if (i == 0 && !values[0].matches("[0-9]{1,5}")) {
-                    throw invalid();
+                if (indice == 0 && !valores[0].matches("[0-9]{1,5}")) {
+                    throw criarErro();
                 }
-                if (i >= 2 && i <= 6 && !values[0].matches("[0-9]{1,5}")) {
-                    throw invalid();
+                if (indice >= 2 && indice <= 6 && !valores[0].matches("[0-9]{1,5}")) {
+                    throw criarErro();
                 }
             }
         }
-        Map<String, String> classified = new LinkedHashMap<>();
-        for (String pair : sections[8].split("##", -1)) {
-            int colon = pair.indexOf(':');
-            if (colon < 1) {
-                throw invalid();
+
+        Map<String, String> classificado = new LinkedHashMap<>();
+        for (String par : secoes[8].split("##", -1)) {
+            int doisPontos = par.indexOf(':');
+            if (doisPontos < 1) {
+                throw criarErro();
             }
-            String key = pair.substring(0, colon), value = pair.substring(colon + 1), type = FIELDS.get(key);
-            if (type == null || classified.containsKey(key) || !valid(type, value)) {
-                throw invalid();
+
+            String chave = par.substring(0, doisPontos), valor = par.substring(doisPontos + 1), tipo =
+                    CAMPOS_DO_LOG.get(chave);
+            if (tipo == null || classificado.containsKey(chave) || !isValido(tipo, valor)) {
+                throw criarErro();
             }
-            classified.put(key, type);
+            classificado.put(chave, tipo);
         }
-        if (!classified.keySet().equals(FIELDS.keySet())) {
-            throw invalid();
+        if (!classificado.keySet().equals(CAMPOS_DO_LOG.keySet())) {
+            throw criarErro();
         }
-        return Collections.unmodifiableMap(classified);
+
+        return Collections.unmodifiableMap(classificado);
     }
 
-    private static boolean valid(String type, String value) {
-        return switch (type) {
-            case "NUMBER" -> value.isEmpty() || value.matches(NUMBER);
-            case "BOOLEAN" -> value.equals("true") || value.equals("false");
-            case "VERSION" -> value.matches("[0-9]+p[0-9]+b[0-9]+-[0-9]+");
-            case "BUSINESS_DATE", "RISK_DATE" -> date(value);
-            case "DURATION" -> value.matches("[0-9]+ milliseconds");
-            case "PROCESS_CODES" -> value.matches("[0-9]+(?:, [0-9]+)*");
-            case "NEURAL_CLASS" -> value.equals("ALTA");
-            case "PERSON_TYPE" -> value.equals("F") || value.equals("J");
-            case "RISK_POSTAL_CODE" -> value.matches("[0-9]{8}");
-            case "FIPE" -> value.matches("[0-9]{6}-[0-9]");
+    private static boolean isValido(String tipo, String valor) {
+        return switch (tipo) {
+            case "NUMBER" -> valor.isEmpty() || valor.matches(PADRAO_NUMERO);
+            case "BOOLEAN" -> valor.equals("true") || valor.equals("false");
+            case "VERSION" -> valor.matches("[0-9]+p[0-9]+b[0-9]+-[0-9]+");
+            case "BUSINESS_DATE", "RISK_DATE" -> validaData(valor);
+            case "DURATION" -> valor.matches("[0-9]+ milliseconds");
+            case "PROCESS_CODES" -> valor.matches("[0-9]+(?:, [0-9]+)*");
+            case "NEURAL_CLASS" -> valor.equals("ALTA");
+            case "PERSON_TYPE" -> valor.equals("F") || valor.equals("J");
+            case "RISK_POSTAL_CODE" -> valor.matches("[0-9]{8}");
+            case "FIPE" -> valor.matches("[0-9]{6}-[0-9]");
             case "STATE" -> Set
                     .of("AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
                             "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO")
-                    .contains(value);
-            case "PROVIDER_CATEGORY" -> value.equals("G");
-            case "MONEY_BRL" -> value.matches(NUMBER + " BRL");
+                    .contains(valor);
+            case "PROVIDER_CATEGORY" -> valor.equals("G");
+            case "MONEY_BRL" -> valor.matches(PADRAO_NUMERO + " BRL");
             default -> false;
         };
     }
 
-    private static boolean date(String value) {
+    private static boolean validaData(String valor) {
         try {
-            return value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") && LocalDate.parse(value) != null;
-        } catch (Exception e) {
+            return valor.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") && LocalDate.parse(valor) != null;
+        } catch (Exception excecao) {
             return false;
         }
     }
 
-    private static IllegalArgumentException invalid() {
+    private static IllegalArgumentException criarErro() {
         return new IllegalArgumentException(
                 "Registro90 fragmentado contem estrutura/campo sem classificacao; revise antes de sanitizar");
     }

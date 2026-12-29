@@ -42,6 +42,14 @@ Preserve os DTOs aninhados de `MassaWorkspace`, usados por essas classes e pelo 
 
 `BasePayloads` monta identidades, campos JSON e SOAP. `BatchPayloadWriter` escreve registros posicionais. `PayloadConventions` compartilha as convenções de layout. `ArtifactWriter` serializa artefatos e aplica mutações de geração. O catálogo e a leitura do registro 13 compartilham o mesmo mapeador em `CatalogJson`.
 
+## Interface
+
+Em `frontend/src`, `main.jsx` controla as abas, as requisições e o estado compartilhado. `Resultados.jsx` apresenta a campanha, a prévia das etapas e os detalhes da validação. `JourneyBuilder.jsx` edita as ocorrências, a origem da apólice, as opções de proposta e as mutações. As regras de vínculo e de ordenação ficam em `journey.js`.
+
+`ScenarioLoad.jsx` inspeciona a entrada antes da carga. `MassaWorkspace.jsx` agrupa os campos para edição. A carga de cenário e a sanitização de ZIP compartilham o diagnóstico de `hdiReferences.js` e a revisão de `ReferenceReview.jsx`. Mantenha os identificadores das entradas mesmo quando o usuário seleciona apenas parte do lote.
+
+Os nomes locais podem ser traduzidos sem alterar as chaves dos objetos da API. Os módulos de apoio mantêm os nomes de exportação usados pelos consumidores existentes.
+
 ## Como validar
 
 Execute na raiz do projeto com JDK 17+, Maven, Python 3 e Node. Se houver uma aplicação usando o JAR de target, prefira uma cópia isolada para o build limpo ou encerre a instância antes de substituir o pacote.

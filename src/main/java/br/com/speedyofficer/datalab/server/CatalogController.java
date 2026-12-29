@@ -9,23 +9,23 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 public class CatalogController {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public CatalogController(Catalog catalog) {
-        this.catalog = catalog;
+    public CatalogController(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
     @GetMapping("/catalog")
     public Object catalog() {
-        var out = catalog.inventory();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) out).set("mutations",
+        var saida = catalogoDeContratos.inventory();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) saida).set("mutations",
                 Catalog.JSON.valueToTree(MutationEngine.DEFINITIONS));
-        return out;
+        return saida;
     }
 
     @GetMapping("/generation/fields")
     public Object generationFields(@RequestParam String product, @RequestParam String movement,
             @RequestParam String channel) {
-        return catalog.generationFields(product, movement, channel);
+        return catalogoDeContratos.generationFields(product, movement, channel);
     }
 }

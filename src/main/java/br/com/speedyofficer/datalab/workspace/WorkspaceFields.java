@@ -9,45 +9,50 @@ final class WorkspaceFields {
     private WorkspaceFields() {
     }
 
-    static String semantic(String name) {
-        String n = normal(name);
-        if (Set.of("placa", "numeroplacaauto", "numerodaplaca", "placadoveiculo").contains(n)) {
+    static String obterSemantica(String nome) {
+        String nomeNormalizado = normalizarNomeDoCampo(nome);
+        if (Set.of("placa", "numeroplacaauto", "numerodaplaca", "placadoveiculo").contains(nomeNormalizado)) {
             return "plate";
         }
         if (Set.of("chassi", "chassis", "numerochassi", "numerodochassi", "numerodochassis", "chassidoveiculo")
-                .contains(n)) {
+                .contains(nomeNormalizado)) {
             return "chassis";
         }
         if (Set.of("numerocpfcgc", "numerodocpfoucgc", "numerodocpfcnpjdocliente", "cpfcnpjdocliente", "cpfcnpj",
-                "cgccpf").contains(n)) {
+                "cgccpf").contains(nomeNormalizado)) {
             return "document";
         }
-        if (Set.of("nomerazaosocial", "nomesegurado", "nomedocliente", "nomecliente", "nomedosegurado").contains(n)) {
+        if (Set.of("nomerazaosocial", "nomesegurado", "nomedocliente", "nomecliente", "nomedosegurado")
+                .contains(nomeNormalizado)) {
             return "name";
         }
-        if (Set.of("numeroproposta", "numerodaproposta", "codigodaproposta").contains(n)) {
+        if (Set.of("numeroproposta", "numerodaproposta", "codigodaproposta").contains(nomeNormalizado)) {
             return "proposal";
         }
         if (Set.of("tipopessoa", "tipodepessoa", "tipopessoasegurado", "codigotipopessoa",
-                "tipodepessoaidentificaseoclienteepessoajuridicafisica").contains(n)) {
+                "tipodepessoaidentificaseoclienteepessoajuridicafisica").contains(nomeNormalizado)) {
             return "personType";
         }
+
         return "";
     }
 
-    static String normal(String name) {
-        return Synthetic.normalized(name).replaceAll("[^a-z0-9]", "").replaceFirst("[0-9]+$", "");
+    static String normalizarNomeDoCampo(String nome) {
+        return Synthetic.normalized(nome).replaceAll("[^a-z0-9]", "").replaceFirst("[0-9]+$", "");
     }
 
-    static boolean editable(String name) {
-        String n = normal(name);
-        return !n.contains("filler") && !n.equals("fill") && !n.startsWith("ignor") && !n.contains("tiporegistro")
-                && !n.contains("tipoderegistro") && !n.contains("quantidadederegistro") && !n.contains("sequencial")
-                && !n.contains("susep") && !n.equals("codigoseguradora") && !n.equals("codigodaseguradora");
+    static boolean isEditavel(String nome) {
+        String nomeNormalizado = normalizarNomeDoCampo(nome);
+        return !nomeNormalizado.contains("filler") && !nomeNormalizado.equals("fill")
+                && !nomeNormalizado.startsWith("ignor") && !nomeNormalizado.contains("tiporegistro")
+                && !nomeNormalizado.contains("tipoderegistro") && !nomeNormalizado.contains("quantidadederegistro")
+                    && !nomeNormalizado.contains("sequencial")
+                && !nomeNormalizado.contains("susep") && !nomeNormalizado.equals("codigoseguradora")
+                    && !nomeNormalizado.equals("codigodaseguradora");
     }
 
-    static String movementLabel(String movement) {
-        return switch (movement) {
+    static String obterRotuloMovimento(String movimento) {
+        return switch (movimento) {
             case "EMISSAO" -> "Emissão";
             case "COTACAO" -> "Cotação";
             case "ENDOSSO" -> "Endosso";

@@ -8,14 +8,15 @@ import br.com.speedyofficer.datalab.scenario.ScenarioImport;
 
 import org.springframework.web.bind.annotation.*;
 
+/** Lê envelopes de upload com conteúdo base64 antes de encaminhar a importação. */
 @RestController
 @RequestMapping("/api")
 public class ImportController {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public ImportController(Catalog catalog) {
-        this.catalog = catalog;
+    public ImportController(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
     @PostMapping("/generation/import")
@@ -24,7 +25,7 @@ public class ImportController {
     }
 
     public MassaImporter.Result importMassa(MassaImporter.Request request) {
-        return new MassaImporter(catalog).load(request);
+        return new MassaImporter(catalogoDeContratos).load(request);
     }
 
     @PostMapping("/generation/import-scenario")
@@ -33,7 +34,7 @@ public class ImportController {
     }
 
     public ScenarioImport.Result importScenario(ScenarioImport.Request request) {
-        return new ScenarioImport(catalog).load(request);
+        return new ScenarioImport(catalogoDeContratos).load(request);
     }
 
     @PostMapping("/generation/import-scenario/inspect")
@@ -42,6 +43,6 @@ public class ImportController {
     }
 
     public ScenarioArchive.Result inspectScenario(ScenarioArchive.Request request) {
-        return new ScenarioArchive(catalog).inspect(request);
+        return new ScenarioArchive(catalogoDeContratos).inspect(request);
     }
 }

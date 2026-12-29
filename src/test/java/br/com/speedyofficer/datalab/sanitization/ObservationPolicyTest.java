@@ -13,79 +13,80 @@ class ObservationPolicyTest {
     final Catalog catalog = new Catalog();
     final Sanitizer tool = new Sanitizer(catalog);
 
-    Sanitizer.Input input(String format, String contract, String layout, String text) {
-        return new Sanitizer.Input(format, contract, layout, "UTF-8",
-                Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
+    Sanitizer.Input input(String formato, String contrato, String layout, String texto) {
+        return new Sanitizer.Input(formato, contrato, layout, "UTF-8",
+                Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8)));
     }
 
-    String output(Sanitizer.Output file) {
-        return new String(Base64.getDecoder().decode(file.contentBase64()), StandardCharsets.UTF_8);
+    String output(Sanitizer.Output arquivo) {
+        return new String(Base64.getDecoder().decode(arquivo.contentBase64()), StandardCharsets.UTF_8);
     }
 
     String line() {
-        char[] chars = new char[300];
-        Arrays.fill(chars, ' ');
-        "10".getChars(0, 2, chars, 0);
-        "000123456789".getChars(0, 12, chars, 2);
-        "1".getChars(0, 1, chars, 14);
-        "000052998224725".getChars(0, 15, chars, 15);
-        "Pessoa Original".getChars(0, 15, chars, 30);
-        "Rua Original".getChars(0, 12, chars, 70);
-        return new String(chars);
+        char[] caracteres = new char[300];
+        Arrays.fill(caracteres, ' ');
+        "10".getChars(0, 2, caracteres, 0);
+        "000123456789".getChars(0, 12, caracteres, 2);
+        "1".getChars(0, 1, caracteres, 14);
+        "000052998224725".getChars(0, 15, caracteres, 15);
+        "Pessoa Original".getChars(0, 15, caracteres, 30);
+        "Rua Original".getChars(0, 12, caracteres, 70);
+        return new String(caracteres);
     }
 
-    String observation(String line) {
-        return "Erro ao ler seção \"10\". Mensagem: CPF/CNPJ do segurado nao informado.. Conteudo Linha: \"" + line
+    String observation(String linha) {
+        return "Erro ao ler seção \"10\". Mensagem: CPF/CNPJ do segurado nao informado.. Conteudo Linha: \"" + linha
                 + "\"";
     }
 
     @Test
     void embeddedLineEqualsSanitizedBatchAndKeepsReferenceAndWidth() {
         String original = line();
-        var result = tool.sanitize(new Sanitizer.Request(
+        var resultado = tool.sanitize(new Sanitizer.Request(
                 List.of(input("TEXT", ObservationPolicy.CONTRACT, "santander-emissao-propostas", observation(original)),
                         input("BATCH", null, "santander-emissao-propostas", original + "\r\n")),
                 null));
-        String text = output(result.files().get(0)), batch = output(result.files().get(1));
+        String texto = output(resultado.files().get(0)), batch = output(resultado.files().get(1));
         assertTrue(
-                text.endsWith("\"" + batch.stripTrailing() + " ".repeat(300 - batch.stripTrailing().length()) + "\""));
-        var embedded = ObservationPolicy.embedded(text);
-        assertEquals(batch.substring(0, 300), embedded.line());
-        assertEquals(300, embedded.line().length());
-        assertEquals("000123456789", embedded.line().substring(2, 14));
-        assertFalse(text.contains("Pessoa Original"));
-        assertFalse(text.contains("52998224725"));
-        assertTrue(TaxDocument.validCpf(embedded.line().substring(15, 30).trim().substring(4)));
-        assertTrue(text.startsWith("Erro ao ler seção"));
+                texto.endsWith("\"" + batch.stripTrailing() + " ".repeat(300 - batch.stripTrailing().length()) + "\""));
+        var embutido = ObservationPolicy.embedded(texto);
+        assertEquals(batch.substring(0, 300), embutido.line());
+        assertEquals(300, embutido.line().length());
+        assertEquals("000123456789", embutido.line().substring(2, 14));
+        assertFalse(texto.contains("Pessoa Original"));
+        assertFalse(texto.contains("52998224725"));
+        assertTrue(TaxDocument.validCpf(embutido.line().substring(15, 30).trim().substring(4)));
+        assertTrue(texto.startsWith("Erro ao ler seção"));
     }
 
     @Test
     void missingLayoutWrongWidthAndConflictingRecordAreBlocked() {
-        for (var in : List.of(input("TEXT", ObservationPolicy.CONTRACT, null, observation(line())),
+        for (var entrada : List.of(input("TEXT", ObservationPolicy.CONTRACT, null, observation(line())),
                 input("TEXT", ObservationPolicy.CONTRACT, "santander-emissao-propostas",
                         observation(line().substring(1))),
                 input("TEXT", ObservationPolicy.CONTRACT, "santander-emissao-propostas",
                         observation("11" + line().substring(2))),
                 input("TEXT", ObservationPolicy.CONTRACT, "ACSA-TProcesso", observation(line())))) {
-            assertThrows(IllegalArgumentException.class, () -> tool.sanitize(new Sanitizer.Request(List.of(in), null)));
+            assertThrows(IllegalArgumentException.class, () -> tool.sanitize(new Sanitizer.Request(List.of(entrada),
+                    null)));
         }
     }
 
     @Test
     void unstructuredRecordIsBlocked() {
-        String text = "Erro ao ler seção \"13\". Mensagem: falha. Conteudo Linha: \"13" + " ".repeat(312) + "\"";
+        String texto = "Erro ao ler seção \"13\". Mensagem: falha. Conteudo Linha: \"13" + " ".repeat(312) + "\"";
         assertThrows(IllegalArgumentException.class,
                 () -> tool.sanitize(new Sanitizer.Request(
-                        List.of(input("TEXT", ObservationPolicy.CONTRACT, "santander-emissao-propostas", text)),
+                        List.of(input("TEXT", ObservationPolicy.CONTRACT, "santander-emissao-propostas", texto)),
                         null)));
     }
 
     @Test
     void knownTechnicalObservationIsPreservedAndUnknownIsRemoved() {
-        String diagnostic = "Falha gerando endosso na base MCS. E: Invalid column name 'COD_CLIENTE'. Passo: 40. (Houve um erro na atualização da Proposta. Passo: 765.)";
-        var result = tool.sanitize(
-                new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, diagnostic)), null));
-        assertEquals(diagnostic, output(result.files().get(0)));
+        String diagnostico = "Falha gerando endosso na base MCS. E: Invalid column name 'COD_CLIENTE'. Passo: 40. (Houve um erro na atualização da Proposta. Passo: 765.)";
+        var resultado = tool.sanitize(
+                new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, diagnostico)), null));
+        assertEquals(diagnostico, output(resultado.files().get(0)));
         assertThrows(IllegalArgumentException.class,
                 () -> tool.sanitize(new Sanitizer.Request(
                         List.of(input("TEXT", ObservationPolicy.CONTRACT, null, "Proposta Transmitida senha=segredo")),
@@ -94,41 +95,42 @@ class ObservationPolicyTest {
 
     @Test
     void validationValueUsesSameReplacementAsJsonAndReportsOriginalLength() throws Exception {
-        String name = "Pessoa Original Com Nome Longo Sintetico Para Teste";
-        String message = "O valor " + name
+        String nome = "Pessoa Original Com Nome Longo Sintetico Para Teste";
+        String mensagem = "O valor " + nome
                 + " enviado no campo Nome ou razão social excede a quantidade máxima (40) permitida de caracteres";
-        var result = tool
-                .sanitize(new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, message),
-                        input("JSON", "CotacaoRequest", null, "{\"NomeSegurado\":\"" + name + "\"}")), null));
-        assertFalse(output(result.files().get(0)).contains(name));
-        assertTrue(result.report().stream().anyMatch(c -> c.reason().equals("ORIGINAL_VALUE_LENGTH_" + name.length())));
-        assertTrue(output(result.files().get(0))
-                .contains(Catalog.JSON.readTree(output(result.files().get(1))).path("NomeSegurado").asText()));
+        var resultado = tool
+                .sanitize(new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, mensagem),
+                        input("JSON", "CotacaoRequest", null, "{\"NomeSegurado\":\"" + nome + "\"}")), null));
+        assertFalse(output(resultado.files().get(0)).contains(nome));
+        assertTrue(resultado.report().stream().anyMatch(alteracao ->
+                alteracao.reason().equals("ORIGINAL_VALUE_LENGTH_" + nome.length())));
+        assertTrue(output(resultado.files().get(0))
+                .contains(Catalog.JSON.readTree(output(resultado.files().get(1))).path("NomeSegurado").asText()));
     }
 
     @Test
     void invalidOversizedCpfIsRemovedInsteadOfRandomDigits() {
-        String message = "O valor 5299822472552998224725 enviado no campo Número do CPF ou CGC excede a quantidade máxima (15) permitida de caracteres";
-        var result = tool.sanitize(
-                new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, message)), null));
-        assertTrue(output(result.files().get(0)).contains("[documento invalido removido]"));
-        assertFalse(output(result.files().get(0)).contains("52998224725"));
+        String mensagem = "O valor 5299822472552998224725 enviado no campo Número do CPF ou CGC excede a quantidade máxima (15) permitida de caracteres";
+        var resultado = tool.sanitize(
+                new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, mensagem)), null));
+        assertTrue(output(resultado.files().get(0)).contains("[documento invalido removido]"));
+        assertFalse(output(resultado.files().get(0)).contains("52998224725"));
     }
 
     @Test
     void realJavaEnvelopeSanitizesMultipleFieldsAndDropsExceptionCauses() {
-        String message = "Um ou mais campos tem valores inválidos ou diferentes da regra estabelecida. Mensagem interna: . O valor Nome Original Muito Comprido Para Teste Sintetico enviado no campo Nome ou razão social excede a quantidade máxima (40) permitida de caracteres. O valor email-original@example.invalid enviado no campo E-mail pessoal excede a quantidade máxima (70) permitida de caracteres, por: br.com.speedyofficer.libs.exception.ValidacaoEntradaException";
-        var result = tool.sanitize(
-                new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, message)), null));
-        String text = output(result.files().get(0));
-        assertFalse(text.contains("Nome Original"));
-        assertFalse(text.contains("email-original"));
-        assertTrue(text.endsWith(", por: br.com.speedyofficer.libs.exception.ValidacaoEntradaException"));
-        assertEquals(message.length(), text.length());
+        String mensagem = "Um ou mais campos tem valores inválidos ou diferentes da regra estabelecida. Mensagem interna: . O valor Nome Original Muito Comprido Para Teste Sintetico enviado no campo Nome ou razão social excede a quantidade máxima (40) permitida de caracteres. O valor email-original@example.invalid enviado no campo E-mail pessoal excede a quantidade máxima (70) permitida de caracteres, por: br.com.speedyofficer.libs.exception.ValidacaoEntradaException";
+        var resultado = tool.sanitize(
+                new Sanitizer.Request(List.of(input("TEXT", ObservationPolicy.CONTRACT, null, mensagem)), null));
+        String texto = output(resultado.files().get(0));
+        assertFalse(texto.contains("Nome Original"));
+        assertFalse(texto.contains("email-original"));
+        assertTrue(texto.endsWith(", por: br.com.speedyofficer.libs.exception.ValidacaoEntradaException"));
+        assertEquals(mensagem.length(), texto.length());
         assertEquals(2,
-                result.report()
+                resultado.report()
                         .stream()
-                        .filter(c -> c.reason().equals("OBSERVATION_VALIDATION_VALUE_SANITIZED"))
+                        .filter(alteracao -> alteracao.reason().equals("OBSERVATION_VALIDATION_VALUE_SANITIZED"))
                         .count());
     }
 }

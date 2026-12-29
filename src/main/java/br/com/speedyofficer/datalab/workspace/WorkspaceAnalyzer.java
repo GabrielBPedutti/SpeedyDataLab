@@ -21,320 +21,373 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.error;
-import static br.com.speedyofficer.datalab.workspace.WorkspaceFields.movementLabel;
-import static br.com.speedyofficer.datalab.workspace.WorkspaceFields.semantic;
+import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.erroDeValidacao;
+import static br.com.speedyofficer.datalab.workspace.WorkspaceFields.obterRotuloMovimento;
+import static br.com.speedyofficer.datalab.workspace.WorkspaceFields.obterSemantica;
 
 final class WorkspaceAnalyzer {
 
-    private final WorkspaceReader reader;
+    private final WorkspaceReader leitorDeMassa;
 
-    WorkspaceAnalyzer(Catalog catalog) {
-        this.reader = new WorkspaceReader(catalog);
+    WorkspaceAnalyzer(Catalog catalogo) {
+        this.leitorDeMassa = new WorkspaceReader(catalogo);
     }
 
-    Analysis analyze(List<File> files, String hint) {
-        var parts = new ArrayList<Part>();
-        var slots = new LinkedHashMap<String, Slot>();
-        Set<String> ids = new HashSet<>();
-        for (File file : files) {
-            if (!ids.add(file.id())) {
-                throw error("Identificador de arquivo repetido");
+    Analysis analisarMassa(List<File> arquivos, String indicio) {
+        var partes = new ArrayList<Part>();
+        var posicoes = new LinkedHashMap<String, Slot>();
+        Set<String> identificadores = new HashSet<>();
+
+        for (File arquivo : arquivos) {
+            if (!identificadores.add(arquivo.id())) {
+                throw erroDeValidacao("Identificador de arquivo repetido");
             }
-            List<Part> found = reader.read(file, hint);
-            parts.addAll(found);
-            for (Part p : found) {
-                reader.identify(p, file, hint);
-                for (Slot s : p.slots) {
-                    Slot prior = slots.putIfAbsent(s.field().id(), s);
-                    if (prior != null && !prior.equals(s)) {
-                        throw error("Identificador de campo repetido");
+
+            List<Part> encontrado = leitorDeMassa.lerArquivo(arquivo, indicio);
+            partes.addAll(encontrado);
+
+            for (Part parte : encontrado) {
+                leitorDeMassa.identificarMovimento(parte, arquivo, indicio);
+                for (Slot posicao : parte.posicoes) {
+                    Slot anterior = posicoes.putIfAbsent(posicao.field().id(), posicao);
+                    if (anterior != null && !anterior.equals(posicao)) {
+                        throw erroDeValidacao("Identificador de campo repetido");
                     }
                 }
             }
         }
-        for (Part p : parts) {
-            if (p.product.isBlank()) {
-                var products = new HashSet<String>();
-                for (Part peer : parts) {
-                    if (!peer.product.isBlank() && (!p.proposal.isBlank() && p.proposalKind.equals(peer.proposalKind)
-                            && p.proposal.equals(peer.proposal)
-                            || !p.policy.isBlank() && p.policy.equals(peer.policy)
-                            || p.references.entrySet()
+
+        // Inferir produto somente quando as referências convergem para um único candidato.
+        for (Part parte : partes) {
+            if (parte.produto.isBlank()) {
+                var produtos = new HashSet<String>();
+                for (Part par : partes) {
+                    if (!par.produto.isBlank() && (!parte.proposta.isBlank() && parte.tipoDaProposta.equals(par.tipoDaProposta)
+                            && parte.proposta.equals(par.proposta)
+                            || !parte.apolice.isBlank() && parte.apolice.equals(par.apolice)
+                            || parte.referencias.entrySet()
                                     .stream()
-                                    .anyMatch(e -> e.getValue().equals(peer.references.get(e.getKey()))))) {
-                        products.add(peer.product);
+                                    .anyMatch(itemDoMapa -> itemDoMapa.getValue().equals(par.referencias.get(itemDoMapa.getKey()))))) {
+                        produtos.add(par.produto);
                     }
                 }
-                if (products.size() == 1) {
-                    p.product = products.iterator().next();
+                if (produtos.size() == 1) {
+                    parte.produto = produtos.iterator().next();
                 }
             }
         }
-        int[] parent = new int[parts.size()];
-        for (int i = 0; i < parent.length; i++) {
-            parent[i] = i;
+
+        // Una primeiro as partes ligadas pela proposta, pela apólice ou pelo identificador interno.
+        int[] pai = new int[partes.size()];
+        for (int indice = 0; indice < pai.length; indice++) {
+            pai[indice] = indice;
         }
-        Map<String, Integer> proposals = new HashMap<>(), policies = new HashMap<>(), references = new HashMap<>();
-        for (int i = 0; i < parts.size(); i++) {
-            Part p = parts.get(i);
-            link(parent, proposals, p.product + ":" + p.proposalKind + ":" + p.proposal, p.proposal, i);
-            link(parent, policies, p.product + ":" + p.policy, p.policy, i);
-            String internal = p.references.get("PROPOSAL_AC");
-            if (internal != null) {
-                link(parent, references, p.product + ":PROPOSAL_AC:" + internal, internal, i);
+
+        Map<String, Integer> propostas = new HashMap<>(), politicas = new HashMap<>(), referencias = new HashMap<>();
+        for (int indice = 0; indice < partes.size(); indice++) {
+            Part parte = partes.get(indice);
+            vincular(pai, propostas, parte.produto + ":" + parte.tipoDaProposta + ":" + parte.proposta, parte.proposta,
+                    indice);
+            vincular(pai, politicas, parte.produto + ":" + parte.apolice, parte.apolice, indice);
+            String interno = parte.referencias.get("PROPOSAL_AC");
+            if (interno != null) {
+                vincular(pai, referencias, parte.produto + ":PROPOSAL_AC:" + interno, interno, indice);
             }
         }
-        for (int i = 0; i < parts.size(); i++) {
-            Part p = parts.get(i);
-            Integer previous = policies.get(p.product + ":" + p.previous);
-            if (!p.previous.isBlank() && previous != null) {
-                parent[find(parent, i)] = find(parent, previous);
+
+        for (int indice = 0; indice < partes.size(); indice++) {
+            Part parte = partes.get(indice);
+            Integer indiceApoliceAnterior = politicas.get(parte.produto + ":" + parte.apoliceAnterior);
+            if (!parte.apoliceAnterior.isBlank() && indiceApoliceAnterior != null) {
+                pai[encontrarRaiz(pai, indice)] = encontrarRaiz(pai, indiceApoliceAnterior);
             }
         }
-        var anchoredRoots = new HashSet<Integer>();
-        for (int i = 0; i < parts.size(); i++) {
-            if (anchored(List.of(parts.get(i)))) {
-                anchoredRoots.add(find(parent, i));
+
+        var raizesAncoradas = new HashSet<Integer>();
+        for (int indice = 0; indice < partes.size(); indice++) {
+            if (temReferenciaPrincipal(List.of(partes.get(indice)))) {
+                raizesAncoradas.add(encontrarRaiz(pai, indice));
             }
         }
-        for (int i = 0; i < parts.size(); i++) {
-            if (!anchoredRoots.contains(find(parent, i))) {
-                Part p = parts.get(i);
-                for (var reference : p.references.entrySet()) {
-                    if (!reference.getKey().equals("PROPOSAL_AC")) {
-                        link(parent, references, p.product + ":" + reference.getKey() + ":" + reference.getValue(),
-                                reference.getValue(), i);
+
+        for (int indice = 0; indice < partes.size(); indice++) {
+            if (!raizesAncoradas.contains(encontrarRaiz(pai, indice))) {
+                Part parte = partes.get(indice);
+                for (var referencia : parte.referencias.entrySet()) {
+                    if (!referencia.getKey().equals("PROPOSAL_AC")) {
+                        vincular(pai, referencias, parte.produto + ":" + referencia.getKey() + ":" + referencia.getValue(),
+                                referencia.getValue(), indice);
                     }
                 }
             }
         }
-        var groups = new LinkedHashMap<Integer, List<Part>>();
-        for (int i = 0; i < parts.size(); i++) {
-            groups.computeIfAbsent(find(parent, i), k -> new ArrayList<>()).add(parts.get(i));
+
+        var grupos = new LinkedHashMap<Integer, List<Part>>();
+        for (int indice = 0; indice < partes.size(); indice++) {
+            grupos.computeIfAbsent(encontrarRaiz(pai, indice), chave -> new ArrayList<>()).add(partes.get(indice));
         }
-        // A quotation can precede several independent proposals. Attach shared ancestors without
-        // joining those proposals merely because their quotation/calculation reference is equal.
-        var anchored = groups.values().stream().filter(WorkspaceAnalyzer::anchored).toList();
-        var attached = new HashSet<Integer>();
-        for (var entry : groups.entrySet()) {
-            if (!anchored(entry.getValue())) {
-                List<Part> pipeline = entry.getValue();
-                for (List<Part> anchor : anchored) {
-                    boolean related = pipeline.stream()
-                            .anyMatch(a -> anchor.stream()
-                                    .anyMatch(b -> a.product.equals(b.product) && a.references.entrySet()
+
+        // Uma cotação pode originar várias propostas. Associe a origem compartilhada sem fundir as propostas.
+        var ancorado = grupos.values().stream().filter(WorkspaceAnalyzer::temReferenciaPrincipal).toList();
+        var vinculado = new HashSet<Integer>();
+
+        for (var entrada : grupos.entrySet()) {
+            if (!temReferenciaPrincipal(entrada.getValue())) {
+                List<Part> fluxo = entrada.getValue();
+                for (List<Part> ancora : ancorado) {
+                    boolean relacionados = fluxo.stream()
+                            .anyMatch(movimentoPrincipal -> ancora.stream()
+                                    .anyMatch(movimentoCandidato -> movimentoPrincipal.produto.equals(movimentoCandidato.produto) && movimentoPrincipal.referencias.entrySet()
                                             .stream()
-                                            .anyMatch(r -> !r.getKey().equals("PROPOSAL_AC")
-                                                    && r.getValue().equals(b.references.get(r.getKey())))));
-                    if (related) {
-                        for (Part p : pipeline) {
-                            if (!anchor.contains(p)) {
-                                anchor.add(p);
+                                            .anyMatch(referenciaDoMovimento -> !referenciaDoMovimento.getKey().equals("PROPOSAL_AC")
+                                                    && referenciaDoMovimento.getValue().equals(movimentoCandidato.referencias.get(referenciaDoMovimento.getKey())))));
+                    if (relacionados) {
+                        for (Part parte : fluxo) {
+                            if (!ancora.contains(parte)) {
+                                ancora.add(parte);
                             }
                         }
-                        attached.add(entry.getKey());
+                        vinculado.add(entrada.getKey());
                     }
                 }
             }
         }
-        attached.forEach(groups::remove);
-        var cases = new ArrayList<Case>();
-        var caseParts = new LinkedHashMap<String, List<Part>>();
-        var aliases = new LinkedHashMap<String, List<Slot>>();
-        for (var group : groups.values()) {
-            group.sort(Comparator.comparingInt((Part p) -> order(files, p))
-                    .thenComparingInt(p -> p.lines.isEmpty() ? 0 : p.lines.iterator().next()));
-            Part first = group.stream()
-                    .filter(p -> p.movement.equals("EMISSAO") && !p.proposal.isBlank())
+        vinculado.forEach(grupos::remove);
+        var casos = new ArrayList<Case>();
+        var partesDoCaso = new LinkedHashMap<String, List<Part>>();
+        var apelidos = new LinkedHashMap<String, List<Slot>>();
+
+        for (var grupo : grupos.values()) {
+            grupo.sort(Comparator.comparingInt((Part parte) -> obterOrdem(arquivos, parte))
+                    .thenComparingInt(parte -> parte.linhas.isEmpty() ? 0 : parte.linhas.iterator().next()));
+            Part primeiro = grupo.stream()
+                    .filter(parte -> parte.movimento.equals("EMISSAO") && !parte.proposta.isBlank())
                     .findFirst()
                     .orElseGet(
-                            () -> group.stream().filter(p -> !p.proposal.isBlank()).findFirst().orElse(group.get(0)));
-            String label = !first.proposal.isBlank() ? "Proposta " + first.proposal
-                    : !first.policy.isBlank() ? "Apolice " + first.policy : "Arquivo " + (cases.size() + 1);
-            var movements = new ArrayList<Movement>();
-            for (Part p : group) {
-                var subjects = new LinkedHashMap<String, List<Field>>();
-                for (Slot s : p.slots) {
-                    if (WorkspaceFieldPresentation.visible(s.field().name(), s.field().path())) {
-                        subjects.computeIfAbsent(s.field().label().equals("Número do documento da cotação")
-                                || semantic(s.field().name()).equals("proposal") ? "Proposta"
-                                        : WorkspaceFieldPresentation.subject(s.field().name(), s.field().path()),
-                                k -> new ArrayList<>()).add(s.field());
+                            () -> grupo.stream().filter(parte -> !parte.proposta.isBlank()).findFirst()
+                                    .orElse(grupo.get(0)));
+            String rotulo = !primeiro.proposta.isBlank() ? "Proposta " + primeiro.proposta
+                    : !primeiro.apolice.isBlank() ? "Apolice " + primeiro.apolice : "Arquivo " + (casos.size() + 1);
+            var movimentos = new ArrayList<Movement>();
+
+            for (Part parte : grupo) {
+                var entidades = new LinkedHashMap<String, List<Field>>();
+                for (Slot posicao : parte.posicoes) {
+                    if (WorkspaceFieldPresentation.isVisivel(posicao.field().name(), posicao.field().path())) {
+                        entidades.computeIfAbsent(posicao.field().label().equals("Número do documento da cotação")
+                                || obterSemantica(posicao.field().name()).equals("proposal") ? "Proposta"
+                                        : WorkspaceFieldPresentation.obterAssunto(posicao.field().name(),
+                                            posicao.field().path()),
+                                chave -> new ArrayList<>()).add(posicao.field());
                     }
                 }
-                var fieldGroups = new ArrayList<Group>();
-                subjects.forEach(
-                        (name, fields) -> fieldGroups.add(new Group(p.id + ":" + name, name, List.copyOf(fields))));
-                String movementTitle = movementLabel(p.movement)
-                        + (p.movement.equals("ENDOSSO") && !p.endorsement.isBlank() ? " " + p.endorsement : "");
-                movements.add(new Movement(p.id, movementTitle, p.movement, List.of(p.file), List.copyOf(fieldGroups)));
+
+                var gruposDeCampos = new ArrayList<Group>();
+                entidades.forEach(
+                        (nome, campos) -> gruposDeCampos.add(new Group(parte.id + ":" + nome, nome, List.copyOf(campos))));
+                String tituloMovimento = obterRotuloMovimento(parte.movimento)
+                        + (parte.movimento.equals("ENDOSSO") && !parte.endosso.isBlank() ? " "
+                            + parte.endosso : "");
+                movimentos.add(new Movement(parte.id, tituloMovimento, parte.movimento, List.of(parte.idArquivo),
+                        List.copyOf(gruposDeCampos)));
             }
-            // The request and its uniquely matched emission result are one business movement.
-            for (Part request : group) {
-                if (request.movement.equals("EMISSAO") && !request.proposal.isBlank() && isRequest(files, request)) {
-                    List<Part> peers = group.stream()
-                            .filter(p -> p.movement.equals("EMISSAO") && p.proposal.equals(request.proposal))
+            // A requisição e seu único retorno de emissão compõem o mesmo movimento.
+            for (Part requisicao : grupo) {
+                if (requisicao.movimento.equals("EMISSAO") && !requisicao.proposta.isBlank()
+                        && correspondeARequisicao(arquivos, requisicao)) {
+                    List<Part> pares = grupo.stream()
+                            .filter(parte -> parte.movimento.equals("EMISSAO")
+                                && parte.proposta.equals(requisicao.proposta))
                             .toList();
-                    List<Part> requests = peers.stream().filter(p -> isRequest(files, p)).toList(),
-                            results = peers.stream().filter(p -> !isRequest(files, p)).toList();
-                    if (requests.size() == 1 && results.size() == 1) {
-                        Part result = results.get(0);
-                        Movement a = movements.stream()
-                                .filter(m -> m.id().equals(request.id))
+                    List<Part> requisicoes = pares.stream().filter(parte -> correspondeARequisicao(arquivos, parte))
+                            .toList(),
+                            resultados = pares.stream().filter(parte -> !correspondeARequisicao(arquivos, parte)).toList();
+                    if (requisicoes.size() == 1 && resultados.size() == 1) {
+                        Part resultado = resultados.get(0);
+                        Movement movimentoPrincipal = movimentos.stream()
+                                .filter(movimento -> movimento.id().equals(requisicao.id))
                                 .findFirst()
                                 .orElseThrow(),
-                                b = movements.stream().filter(m -> m.id().equals(result.id)).findFirst().orElseThrow();
-                        var combinedGroups = new ArrayList<>(a.groups());
-                        combinedGroups.addAll(b.groups());
-                        var combinedFiles = new LinkedHashSet<>(a.files());
-                        combinedFiles.addAll(b.files());
-                        int position = movements.indexOf(a);
-                        movements.set(position, new Movement(a.id(), a.label(), a.movement(),
-                                List.copyOf(combinedFiles), List.copyOf(combinedGroups)));
-                        movements.remove(b);
+                                movimentoCandidato = movimentos.stream().filter(movimento ->
+                                        movimento.id().equals(resultado.id)).findFirst().orElseThrow();
+                        var gruposConsolidados = new ArrayList<>(movimentoPrincipal.groups());
+                        gruposConsolidados.addAll(movimentoCandidato.groups());
+                        var arquivosCombinados = new LinkedHashSet<>(movimentoPrincipal.files());
+                        arquivosCombinados.addAll(movimentoCandidato.files());
+                        int indiceMovimento = movimentos.indexOf(movimentoPrincipal);
+                        movimentos.set(indiceMovimento, new Movement(movimentoPrincipal.id(),
+                                movimentoPrincipal.label(), movimentoPrincipal.movement(),
+                                List.copyOf(arquivosCombinados), List.copyOf(gruposConsolidados)));
+                        movimentos.remove(movimentoCandidato);
                     }
                 }
             }
-            for (Part response : group) {
-                if (response.movement.equals("RESPOSTA") && !response.proposal.isBlank()) {
-                    List<Part> requests = group.stream()
-                            .filter(p -> !p.movement.equals("RESPOSTA") && p.proposal.equals(response.proposal)
-                                    && isRequest(files, p))
+
+            for (Part resposta : grupo) {
+                if (resposta.movimento.equals("RESPOSTA") && !resposta.proposta.isBlank()) {
+                    List<Part> requisicoes = grupo.stream()
+                            .filter(parte -> !parte.movimento.equals("RESPOSTA") && parte.proposta.equals(resposta.proposta)
+                                    && correspondeARequisicao(arquivos, parte))
                             .toList();
-                    if (requests.size() == 1) {
-                        String target = requests.get(0).id;
-                        Movement a = movements.stream().filter(m -> m.id().equals(target)).findFirst().orElse(null),
-                                b = movements.stream().filter(m -> m.id().equals(response.id)).findFirst().orElse(null);
-                        if (a != null && b != null) {
-                            var gs = new ArrayList<>(a.groups());
-                            gs.addAll(b.groups());
-                            var fs = new LinkedHashSet<>(a.files());
-                            fs.addAll(b.files());
-                            movements.set(movements.indexOf(a),
-                                    new Movement(a.id(), a.label(), a.movement(), List.copyOf(fs), List.copyOf(gs)));
-                            movements.remove(b);
+                    if (requisicoes.size() == 1) {
+                        String alvo = requisicoes.get(0).id;
+                        Movement movimentoPrincipal = movimentos.stream().filter(movimento ->
+                                movimento.id().equals(alvo)).findFirst().orElse(null),
+                                movimentoCandidato = movimentos.stream().filter(movimento ->
+                                        movimento.id().equals(resposta.id)).findFirst().orElse(null);
+                        if (movimentoPrincipal != null && movimentoCandidato != null) {
+                            var gruposCombinados = new ArrayList<>(movimentoPrincipal.groups());
+                            gruposCombinados.addAll(movimentoCandidato.groups());
+                            var arquivosAgrupados = new LinkedHashSet<>(movimentoPrincipal.files());
+                            arquivosAgrupados.addAll(movimentoCandidato.files());
+                            movimentos.set(movimentos.indexOf(movimentoPrincipal),
+                                    new Movement(movimentoPrincipal.id(), movimentoPrincipal.label(),
+                                            movimentoPrincipal.movement(), List.copyOf(arquivosAgrupados),
+                                            List.copyOf(gruposCombinados)));
+                            movimentos.remove(movimentoCandidato);
                         }
                     }
                 }
             }
-            for (int i = 0; i < movements.size(); i++) {
-                Movement m = movements.get(i);
-                if (m.files().size() > 1) {
-                    movements.set(i, new Movement(m.id(), m.label(), m.movement(), m.files(),
-                            projectGroups(m.groups(), slots, aliases, files)));
+
+            for (int indice = 0; indice < movimentos.size(); indice++) {
+                Movement movimento = movimentos.get(indice);
+                if (movimento.files().size() > 1) {
+                    movimentos.set(indice, new Movement(movimento.id(), movimento.label(), movimento.movement(),
+                            movimento.files(),
+                            projetarGrupos(movimento.groups(), posicoes, apelidos, arquivos)));
                 }
             }
-            String caseId = "massa-" + first.id;
-            cases.add(new Case(caseId, label, first.product, first.proposal, first.policy, List.copyOf(movements), group
+
+            String identificadorCaso = "massa-" + primeiro.id;
+            casos.add(new Case(identificadorCaso, rotulo, primeiro.produto, primeiro.proposta, primeiro.apolice,
+                    List.copyOf(movimentos), grupo
                     .stream()
-                    .flatMap(p -> java.util.stream.Stream.of(p.proposal, p.references.getOrDefault("PROPOSAL_AC", "")))
-                    .filter(p -> !p.isBlank())
+                    .flatMap(parte -> java.util.stream.Stream.of(parte.proposta,
+                        parte.referencias.getOrDefault("PROPOSAL_AC", "")))
+                    .filter(parte -> !parte.isBlank())
                     .distinct()
                     .toList()));
-            caseParts.put(caseId, List.copyOf(group));
+            partesDoCaso.put(identificadorCaso, List.copyOf(grupo));
         }
-        return new Analysis(List.copyOf(cases), List.copyOf(parts), slots, caseParts, aliases);
+
+        return new Analysis(List.copyOf(casos), List.copyOf(partes), posicoes, partesDoCaso, apelidos);
     }
 
-    private static boolean isRequest(List<File> files, Part part) {
-        File file = files.stream().filter(f -> f.id().equals(part.file)).findFirst().orElseThrow();
-        return file.format().equals("XML")
-                || file.format().equals("JSON") && !String.valueOf(file.contract()).contains("Response")
-                || file.layout() != null && (file.layout().endsWith("-TProcesso")
-                        || file.layout().equals("santander-emissao-propostas"));
+    private static boolean correspondeARequisicao(List<File> arquivos, Part parte) {
+        File arquivoDaParte = arquivos.stream().filter(arquivo -> arquivo.id().equals(parte.idArquivo)).findFirst()
+                .orElseThrow();
+        return arquivoDaParte.format().equals("XML")
+                || arquivoDaParte.format().equals("JSON") && !String.valueOf(arquivoDaParte.contract())
+                    .contains("Response")
+                || arquivoDaParte.layout() != null && (arquivoDaParte.layout().endsWith("-TProcesso")
+                        || arquivoDaParte.layout().equals("santander-emissao-propostas"));
     }
 
-    private static boolean anchored(List<Part> parts) {
-        return parts.stream()
+    private static boolean temReferenciaPrincipal(List<Part> partes) {
+        return partes.stream()
                 .anyMatch(
-                        p -> Set.of("EMISSAO", "ENDOSSO", "RENOVACAO", "CANCELAMENTO", "PARCELA", "COMISSAO", "RECUSA")
-                                .contains(p.movement));
+                        parte -> Set.of("EMISSAO", "ENDOSSO", "RENOVACAO", "CANCELAMENTO", "PARCELA", "COMISSAO", "RECUSA")
+                                .contains(parte.movimento));
     }
 
-    private static List<Group> projectGroups(List<Group> groups, Map<String, Slot> slots,
-            Map<String, List<Slot>> aliases, List<File> files) {
-        var bySubject = new LinkedHashMap<String, List<Field>>();
-        var ids = new HashMap<String, String>();
-        for (Group group : groups) {
-            bySubject.computeIfAbsent(group.label(), k -> new ArrayList<>()).addAll(group.fields());
-            ids.putIfAbsent(group.label(), group.id());
+    private static List<Group> projetarGrupos(List<Group> grupos, Map<String, Slot> posicoes,
+            Map<String, List<Slot>> apelidos, List<File> arquivos) {
+        var porEntidade = new LinkedHashMap<String, List<Field>>();
+        var identificadores = new HashMap<String, String>();
+
+        for (Group grupo : grupos) {
+            porEntidade.computeIfAbsent(grupo.label(), chave -> new ArrayList<>()).addAll(grupo.fields());
+            identificadores.putIfAbsent(grupo.label(), grupo.id());
         }
-        var result = new ArrayList<Group>();
-        for (var subject : bySubject.entrySet()) {
-            var buckets = new LinkedHashMap<String, List<Field>>();
-            for (Field field : subject.getValue()) {
-                String semantic = semantic(field.name());
-                String key = semantic.isEmpty() ? field.id() : semantic + ":" + field.value();
-                buckets.computeIfAbsent(key, k -> new ArrayList<>()).add(field);
+
+        var resultado = new ArrayList<Group>();
+        for (var entidade : porEntidade.entrySet()) {
+            var agrupamentos = new LinkedHashMap<String, List<Field>>();
+            for (Field campoDoGrupo : entidade.getValue()) {
+                String semantica = obterSemantica(campoDoGrupo.name());
+                String chaveDaIdentidade = semantica.isEmpty() ? campoDoGrupo.id() : semantica + ":"
+                        + campoDoGrupo.value();
+                agrupamentos.computeIfAbsent(chaveDaIdentidade, chave -> new ArrayList<>()).add(campoDoGrupo);
             }
-            var projected = new ArrayList<Field>();
-            for (var bucket : buckets.values()) {
-                var sources = new LinkedHashSet<String>();
-                for (Field f : bucket) {
-                    sources.add(slots.get(f.id()).fileId());
+
+            var projetado = new ArrayList<Field>();
+            for (var agrupamento : agrupamentos.values()) {
+                var origens = new LinkedHashSet<String>();
+                for (Field campo : agrupamento) {
+                    origens.add(posicoes.get(campo.id()).fileId());
                 }
-                String semantic = semantic(bucket.get(0).name());
-                boolean repeatedVehicle = Set.of("plate", "chassis", "name").contains(semantic)
-                        && bucket.size() > sources.size();
-                if (bucket.size() > 1 && sources.size() > 1 && !repeatedVehicle
-                        && bucket.stream().allMatch(Field::editable)) {
-                    Field first = bucket.get(0);
-                    List<Slot> targets = bucket.stream().map(f -> slots.get(f.id())).distinct().toList();
-                    aliases.put(first.id(), targets);
-                    int width = targets.stream().mapToInt(s -> s.field().width()).filter(w -> w > 0).min().orElse(0);
-                    projected.add(new Field(first.id(), first.label(), first.name(), first.path(), first.value(),
-                            first.type(), true, width, sources.size()));
+
+                String semantica = obterSemantica(agrupamento.get(0).name());
+                boolean veiculoRepetido = Set.of("plate", "chassis", "name").contains(semantica)
+                        && agrupamento.size() > origens.size();
+                if (agrupamento.size() > 1 && origens.size() > 1 && !veiculoRepetido
+                        && agrupamento.stream().allMatch(Field::editable)) {
+                    Field primeiro = agrupamento.get(0);
+                    List<Slot> alvos = agrupamento.stream().map(campo -> posicoes.get(campo.id())).distinct().toList();
+                    apelidos.put(primeiro.id(), alvos);
+                    int largura = alvos.stream().mapToInt(posicao -> posicao.field().width()).filter(aviso ->
+                            aviso > 0).min().orElse(0);
+                    projetado.add(new Field(primeiro.id(), primeiro.label(), primeiro.name(), primeiro.path(),
+                            primeiro.value(),
+                            primeiro.type(), true, largura, origens.size()));
                 } else {
-                    for (Field field : bucket) {
-                        String key = semantic(field.name());
-                        long values = subject.getValue()
+                    for (Field campoCandidato : agrupamento) {
+                        String chaveSemantica = obterSemantica(campoCandidato.name());
+                        long valores = entidade.getValue()
                                 .stream()
-                                .filter(f -> !key.isEmpty() && semantic(f.name()).equals(key))
+                                .filter(campo -> !chaveSemantica.isEmpty()
+                                    && obterSemantica(campo.name()).equals(chaveSemantica))
                                 .map(Field::value)
                                 .distinct()
                                 .count();
-                        if (!key.isEmpty() && values > 1) {
-                            String source = files.stream()
-                                    .filter(f -> f.id().equals(slots.get(field.id()).fileId()))
+                        if (!chaveSemantica.isEmpty() && valores > 1) {
+                            String origem = arquivos.stream()
+                                    .filter(arquivo -> arquivo.id().equals(posicoes.get(campoCandidato.id()).fileId()))
                                     .map(File::name)
                                     .findFirst()
                                     .orElse("")
                                     .replaceAll(".*[/\\\\]", "");
-                            projected.add(new Field(field.id(), field.label() + " · " + source, field.name(),
-                                    field.path(), field.value(), field.type(), field.editable(), field.width(), 1));
+                            projetado.add(new Field(campoCandidato.id(), campoCandidato.label() + " · " + origem,
+                                    campoCandidato.name(),
+                                    campoCandidato.path(), campoCandidato.value(), campoCandidato.type(),
+                                            campoCandidato.editable(), campoCandidato.width(), 1));
                         } else {
-                            projected.add(field);
+                            projetado.add(campoCandidato);
                         }
                     }
                 }
             }
-            result.add(new Group(ids.get(subject.getKey()), subject.getKey(), List.copyOf(projected)));
+            resultado.add(new Group(identificadores.get(entidade.getKey()), entidade.getKey(), List.copyOf(projetado)));
         }
-        return List.copyOf(result);
+
+        return List.copyOf(resultado);
     }
 
-    private static int order(List<File> files, Part part) {
-        File file = files.stream().filter(f -> f.id().equals(part.file)).findFirst().orElseThrow();
-        Integer ordinal = ScenarioImport.ordinal(file.name());
-        return ordinal == null ? files.indexOf(file) : ordinal;
+    private static int obterOrdem(List<File> arquivos, Part parte) {
+        File arquivoDaParte = arquivos.stream().filter(arquivo -> arquivo.id().equals(parte.idArquivo)).findFirst()
+                .orElseThrow();
+        Integer ordinal = ScenarioImport.ordinal(arquivoDaParte.name());
+        return ordinal == null ? arquivos.indexOf(arquivoDaParte) : ordinal;
     }
 
-    private static int find(int[] parent, int i) {
-        while (parent[i] != i) {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
+    private static int encontrarRaiz(int[] pai, int indice) {
+        while (pai[indice] != indice) {
+            pai[indice] = pai[pai[indice]];
+            indice = pai[indice];
         }
-        return i;
+
+        return indice;
     }
 
-    private static void link(int[] parent, Map<String, Integer> index, String key, String value, int occurrence) {
-        if (value.isBlank()) {
+    private static void vincular(int[] pai, Map<String, Integer> indice, String chave, String valor, int ocorrencia) {
+        if (valor.isBlank()) {
             return;
         }
-        Integer prior = index.putIfAbsent(key, occurrence);
-        if (prior != null) {
-            parent[find(parent, occurrence)] = find(parent, prior);
+
+        Integer anterior = indice.putIfAbsent(chave, ocorrencia);
+        if (anterior != null) {
+            pai[encontrarRaiz(pai, ocorrencia)] = encontrarRaiz(pai, anterior);
         }
     }
 }

@@ -12,7 +12,7 @@ import java.util.Map;
 
 import static br.com.speedyofficer.datalab.model.Model.MovementSpec;
 import static br.com.speedyofficer.datalab.model.Model.ScenarioSpec;
-import static br.com.speedyofficer.datalab.scenario.ScenarioErrors.error;
+import static br.com.speedyofficer.datalab.scenario.ScenarioErrors.erroDeValidacao;
 
 /** Links the decoded requests and returns into an ordered journey. */
 final class ScenarioAssembler {
@@ -20,152 +20,173 @@ final class ScenarioAssembler {
     private ScenarioAssembler() {
     }
 
-    static ScenarioSpec assemble(List<Item> items, long seed, LocalDate reference, LocalDate fallbackDate) {
-        if (items.isEmpty()) {
-            throw error("Nenhum movimento identificado");
+    static ScenarioSpec montarCenario(List<Item> itens, long semente, LocalDate referencia, LocalDate dataPadrao) {
+        if (itens.isEmpty()) {
+            throw erroDeValidacao("Nenhum movimento identificado");
         }
-        String product = items.get(0).product();
-        var journey = new ArrayList<MovementSpec>();
-        var policies = new HashMap<String, String>();
-        var requests = new HashMap<String, Integer>();
-        String active = null;
-        for (Item item : items) {
-            if (!product.equals(item.product())) {
-                throw error("Massa mistura produtos");
+
+        String produto = itens.get(0).product();
+        var jornada = new ArrayList<MovementSpec>();
+        var politicas = new HashMap<String, String>();
+        var requisicoes = new HashMap<String, Integer>();
+        String ativo = null;
+
+        for (Item item : itens) {
+            if (!produto.equals(item.product())) {
+                throw erroDeValidacao("Massa mistura produtos");
             }
-            var options = new LinkedHashMap<>(item.options());
-            var overrides = new LinkedHashMap<>(item.overrides());
-            String proposal = String.valueOf(options.getOrDefault("proposal", "")).replaceFirst("^0+(?!$)", "");
-            Integer matched = requests.get(proposal);
-            if (item.returned() && item.movement().equals("EMISSAO") && matched == null) {
-                var candidates = new HashSet<Integer>();
-                for (int candidate : requests.values()) {
-                    if (compatibleCore(journey.get(candidate).options(), options)) {
-                        candidates.add(candidate);
+
+            var opcoes = new LinkedHashMap<>(item.options());
+            var personalizacoes = new LinkedHashMap<>(item.overrides());
+            String proposta = String.valueOf(opcoes.getOrDefault("proposal", "")).replaceFirst("^0+(?!$)", "");
+            Integer correspondente = requisicoes.get(proposta);
+
+            // Quando não há proposta no retorno, os campos centrais precisam apontar para um único pedido.
+            if (item.returned() && item.movement().equals("EMISSAO") && correspondente == null) {
+                var candidatos = new HashSet<Integer>();
+                for (int candidato : requisicoes.values()) {
+                    if (temDadosCentraisCompativeis(jornada.get(candidato).options(), opcoes)) {
+                        candidatos.add(candidato);
                     }
                 }
-                if (candidates.size() > 1) {
-                    throw error("DOC sem proposta inequivoca entre os pedidos anteriores");
+                if (candidatos.size() > 1) {
+                    throw erroDeValidacao("DOC sem proposta inequivoca entre os pedidos anteriores");
                 }
-                if (candidates.size() == 1) {
-                    matched = candidates.iterator().next();
+                if (candidatos.size() == 1) {
+                    correspondente = candidatos.iterator().next();
                 }
             }
-            if (item.returned() && item.movement().equals("EMISSAO") && matched != null) {
-                int index = matched;
-                MovementSpec prior = journey.get(index);
-                if (Boolean.TRUE.equals(prior.options().get("includePolicyReturn"))) {
-                    throw error("Mais de um DOC para a mesma proposta");
+
+            // O DOC complementa a ocorrência de emissão já inserida na jornada.
+            if (item.returned() && item.movement().equals("EMISSAO") && correspondente != null) {
+                int indiceCorrespondente = correspondente;
+                MovementSpec anterior = jornada.get(indiceCorrespondente);
+                if (Boolean.TRUE.equals(anterior.options().get("includePolicyReturn"))) {
+                    throw erroDeValidacao("Mais de um DOC para a mesma proposta");
                 }
-                for (String key : List.of("premiumCents", "installments", "personType", "document", "startDate",
+
+                for (String chave : List.of("premiumCents", "installments", "personType", "document", "startDate",
                         "endDate", "plate", "chassis")) {
-                    if (options.containsKey(key) && prior.options().containsKey(key)
-                            && !options.get(key).toString().equals(prior.options().get(key).toString())) {
-                        throw error("Proposta e DOC contradizem o campo " + key);
+                    if (opcoes.containsKey(chave) && anterior.options().containsKey(chave)
+                            && !opcoes.get(chave).toString().equals(anterior.options().get(chave).toString())) {
+                        throw erroDeValidacao("Proposta e DOC contradizem o campo " + chave);
                     }
                 }
-                var sourceFiles = new ArrayList<Object>();
-                sourceFiles.addAll((List<?>) prior.options().get("__sourceArtifacts"));
-                sourceFiles.addAll((List<?>) options.get("__sourceArtifacts"));
-                var merged = new LinkedHashMap<>(prior.options());
-                merged.putAll(options);
-                merged.put("__sourceArtifacts", sourceFiles);
-                merged.remove("__referenceDate");
-                if (prior.options().containsKey("proposal")) {
-                    merged.put("proposal", prior.options().get("proposal"));
+
+                var arquivosOrigem = new ArrayList<Object>();
+                arquivosOrigem.addAll((List<?>) anterior.options().get("__sourceArtifacts"));
+                arquivosOrigem.addAll((List<?>) opcoes.get("__sourceArtifacts"));
+                var mesclado = new LinkedHashMap<>(anterior.options());
+                mesclado.putAll(opcoes);
+                mesclado.put("__sourceArtifacts", arquivosOrigem);
+                mesclado.remove("__referenceDate");
+                if (anterior.options().containsKey("proposal")) {
+                    mesclado.put("proposal", anterior.options().get("proposal"));
                 }
-                merged.put("includePolicyReturn", true);
-                var all = new LinkedHashMap<>(prior.overrides());
-                all.putAll(overrides);
-                requests.values().removeIf(value -> value == index);
-                journey.set(index, new MovementSpec(prior.id(), prior.movement(), prior.channel(), prior.profile(),
-                        prior.referenceStep(), merged, all, List.of()));
-                policies.put(policy(merged), prior.id());
-                active = prior.id();
+                mesclado.put("includePolicyReturn", true);
+                var todos = new LinkedHashMap<>(anterior.overrides());
+                todos.putAll(personalizacoes);
+                requisicoes.values().removeIf(valor -> valor == indiceCorrespondente);
+                jornada.set(indiceCorrespondente, new MovementSpec(anterior.id(), anterior.movement(),
+                        anterior.channel(), anterior.profile(),
+                        anterior.referenceStep(), mesclado, todos, List.of()));
+                politicas.put(obterApolice(mesclado), anterior.id());
+                ativo = anterior.id();
                 continue;
             }
-            String id = item.step() != null && item.step().matches("[A-Za-z][A-Za-z0-9_-]{0,39}")
+
+            String identificador = item.step() != null && item.step().matches("[A-Za-z][A-Za-z0-9_-]{0,39}")
                     ? item.step().replaceFirst("-0[12]$", "")
-                    : "importado-" + (journey.size() + 1);
-            if (journey.stream().anyMatch(m -> m.id().equals(id))) {
-                throw error("Passos repetidos sem identificacao de ocorrencia independente");
+                    : "importado-" + (jornada.size() + 1);
+            if (jornada.stream().anyMatch(passo -> passo.id().equals(identificador))) {
+                throw erroDeValidacao("Passos repetidos sem identificacao de ocorrencia independente");
             }
-            String source = null;
+
+            String origem = null;
             if (!List.of("EMISSAO", "COTACAO", "CRIVO", "VISTORIA", "RECUSA").contains(item.movement())) {
-                String previous = item.movement().equals("RENOVACAO") ? item.previousPolicy() : policy(options);
-                source = policies.get(previous);
-                if (source == null) {
-                    if (previous.isBlank()) {
-                        throw error("Movimento sem apolice de referencia");
+                String apoliceAnterior = item.movement().equals("RENOVACAO") ? item.previousPolicy()
+                        : obterApolice(opcoes);
+                origem = politicas.get(apoliceAnterior);
+                if (origem == null) {
+                    if (apoliceAnterior.isBlank()) {
+                        throw erroDeValidacao("Movimento sem apolice de referencia");
                     }
-                    options.put("existingPolicy", previous);
+                    opcoes.put("existingPolicy", apoliceAnterior);
                 }
             }
             if (item.movement().equals("EMISSAO") && !item.returned()) {
-                options.put("includePolicyReturn", false);
-                if (!proposal.isBlank() && requests.put(proposal, journey.size()) != null) {
-                    throw error("Propostas repetidas sem vinculo inequivoco com os DOCs");
+                opcoes.put("includePolicyReturn", false);
+                if (!proposta.isBlank() && requisicoes.put(proposta, jornada.size()) != null) {
+                    throw erroDeValidacao("Propostas repetidas sem vinculo inequivoco com os DOCs");
                 }
             }
-            Object transportDate = options.remove("__referenceDate");
-            if (reference == null && transportDate != null) {
-                reference = LocalDate.parse(transportDate.toString());
+
+            Object dataTransporte = opcoes.remove("__referenceDate");
+            if (referencia == null && dataTransporte != null) {
+                referencia = LocalDate.parse(dataTransporte.toString());
             }
-            if (reference == null && options.containsKey("startDate")) {
-                reference = LocalDate.parse(options.get("startDate").toString());
+            if (referencia == null && opcoes.containsKey("startDate")) {
+                referencia = LocalDate.parse(opcoes.get("startDate").toString());
             }
-            if (reference == null) {
-                reference = fallbackDate;
+            if (referencia == null) {
+                referencia = dataPadrao;
             }
-            if (reference == null) {
-                throw error("Massa sem data de referencia identificavel");
+            if (referencia == null) {
+                throw erroDeValidacao("Massa sem data de referencia identificavel");
             }
-            var occurrence = new MovementSpec(id, item.movement(), item.channel(), item.profile(), source, options,
-                    overrides, List.of());
-            journey.add(occurrence);
-            if (List.of("EMISSAO", "RENOVACAO", "ENDOSSO").contains(item.movement()) && !policy(options).isBlank()) {
-                policies.put(policy(options), id);
-                active = id;
+
+            var ocorrencia = new MovementSpec(identificador, item.movement(), item.channel(), item.profile(), origem,
+                    opcoes,
+                    personalizacoes, List.of());
+            jornada.add(ocorrencia);
+            if (List.of("EMISSAO", "RENOVACAO", "ENDOSSO").contains(item.movement()) && !obterApolice(opcoes).isBlank()) {
+                politicas.put(obterApolice(opcoes), identificador);
+                ativo = identificador;
             }
         }
-        for (int i = 0; i < journey.size(); i++) {
-            var item = journey.get(i);
-            var options = new LinkedHashMap<>(item.options());
-            var baseline = new LinkedHashMap<>(options);
-            baseline.keySet().removeIf(key -> key.startsWith("__"));
-            options.put("__sourceOptions", baseline);
-            options.put("__sourceOverrides", new LinkedHashMap<>(item.overrides()));
-            options.put("__sourceChannel", item.channel());
-            options.put("__sourceProfile", item.profile());
-            options.put("__sourceMovement", item.movement());
-            journey.set(i, new MovementSpec(item.id(), item.movement(), item.channel(), item.profile(),
-                    item.referenceStep(), options, item.overrides(), item.mutations()));
+
+        // Registre as opções importadas para distinguir edições posteriores dos valores de origem.
+        for (int indice = 0; indice < jornada.size(); indice++) {
+            var item = jornada.get(indice);
+            var opcoes = new LinkedHashMap<>(item.options());
+            var opcoesDeReferencia = new LinkedHashMap<>(opcoes);
+            opcoesDeReferencia.keySet().removeIf(chave -> chave.startsWith("__"));
+            opcoes.put("__sourceOptions", opcoesDeReferencia);
+            opcoes.put("__sourceOverrides", new LinkedHashMap<>(item.overrides()));
+            opcoes.put("__sourceChannel", item.channel());
+            opcoes.put("__sourceProfile", item.profile());
+            opcoes.put("__sourceMovement", item.movement());
+            jornada.set(indice, new MovementSpec(item.id(), item.movement(), item.channel(), item.profile(),
+                    item.referenceStep(), opcoes, item.overrides(), item.mutations()));
         }
-        var first = journey.get(0);
-        return new ScenarioSpec(product, first.channel(), first.profile(),
-                journey.stream().map(MovementSpec::movement).toList(), seed, reference, false, Map.of(), Map.of(),
-                List.of(), journey);
+
+        var primeiro = jornada.get(0);
+        return new ScenarioSpec(produto, primeiro.channel(), primeiro.profile(),
+                jornada.stream().map(MovementSpec::movement).toList(), semente, referencia, false, Map.of(), Map.of(),
+                List.of(), jornada);
     }
 
-    private static boolean compatibleCore(Map<String, Object> request, Map<String, Object> returned) {
-        if (!request.containsKey("premiumCents") || !returned.containsKey("premiumCents")
-                || !request.get("premiumCents").toString().equals(returned.get("premiumCents").toString())) {
+    private static boolean temDadosCentraisCompativeis(Map<String, Object> requisicao, Map<String, Object> retornado) {
+        if (!requisicao.containsKey("premiumCents") || !retornado.containsKey("premiumCents")
+                || !requisicao.get("premiumCents").toString().equals(retornado.get("premiumCents").toString())) {
             return false;
         }
-        for (String key : List.of("installments", "personType", "document", "startDate", "endDate", "plate",
+
+        for (String chave : List.of("installments", "personType", "document", "startDate", "endDate", "plate",
                 "chassis")) {
-            if (request.containsKey(key) && returned.containsKey(key)
-                    && !request.get(key).toString().equals(returned.get(key).toString())) {
+            if (requisicao.containsKey(chave) && retornado.containsKey(chave)
+                    && !requisicao.get(chave).toString().equals(retornado.get(chave).toString())) {
                 return false;
             }
         }
+
         return true;
     }
 
-    private static String policy(Map<String, Object> options) {
-        return options.containsKey("policyNumber")
-                ? "04." + options.getOrDefault("branch", "001") + "." + options.getOrDefault("portfolio", "904") + "."
-                        + options.get("policyNumber")
+    private static String obterApolice(Map<String, Object> opcoes) {
+        return opcoes.containsKey("policyNumber")
+                ? "04." + opcoes.getOrDefault("branch", "001") + "." + opcoes.getOrDefault("portfolio", "904") + "."
+                        + opcoes.get("policyNumber")
                 : "";
     }
 }

@@ -1,181 +1,345 @@
-import React, {useState} from 'react';
-import {AlertTriangle, CheckCircle, Download} from 'lucide-react';
-import {planReferences, validateCopy} from './hdiReferences.js';
-import {downloadWorkspace} from './massaWorkspace.js';
+import React, { useState } from 'react';
+import { AlertTriangle, CheckCircle, Download } from 'lucide-react';
+import { planReferences as planejarReferencias, validateCopy as validarCopia } from './hdiReferences.js';
+import { downloadWorkspace as baixarMassa } from './massaWorkspace.js';
 import './referenceReview.css';
 
-function suggested(pair) {
-    return Object.fromEntries(pair.refs.map(ref => [ref.key, ref.suggested]));
+function obterSugestoes(par) {
+    return Object.fromEntries(par.refs.map(referencia => [referencia.key, referencia.suggested]));
 }
 
-function masked(value) {
-    return value ? '••••' + (value.length > 4 ? value.slice(-4) : '') : 'Ausente';
+function mascararValor(valor) {
+    return valor ? '••••' + (valor.length > 4 ? valor.slice(-4) : '') : 'Ausente';
 }
 
-export default function ReferenceReview({workspace, pairs, onKeep, onCancel, onExport, busy}) {
-    const [selection, setSelection] = useState(0);
-    const pair = pairs[selection];
-    const [values, setValues] = useState(() => suggested(pair));
-    const [step, setStep] = useState('inspect');
-    const [changes, setChanges] = useState([]);
-    const [error, setError] = useState('');
-    const [saving, setSaving] = useState(false);
-    const [copy, setCopy] = useState(null);
-    const [reveal, setReveal] = useState(false);
-    const disabled = saving || busy;
-    const unresolved = pair.refs.filter(ref => ref.options.some(option =>
-        ref.normalize(option.value) !== ref.normalize(values[ref.key])));
+export default function RevisaoDeReferencias({
+    workspace: areaDeTrabalho,
+    pairs: pares,
+    onKeep: aoManter,
+    onCancel: aoCancelar,
+    onExport: aoExportar,
+    busy: isProcessando
+}) {
+    const [indiceDoPar, setIndiceDoPar] = useState(0);
+    const par = pares[indiceDoPar];
+    const [valores, setValores] = useState(() => obterSugestoes(par));
+    const [passo, setPasso] = useState('inspect');
+    const [alteracoes, setAlteracoes] = useState([]);
+    const [erro, setErro] = useState('');
+    const [isSalvando, setSalvando] = useState(false);
+    const [copia, setCopia] = useState(null);
+    const [isValorVisivel, setValorVisivel] = useState(false);
+    const isDesabilitado = isSalvando || isProcessando;
+    const divergenciasPendentes = par.refs.filter(referencia =>
+        referencia.options.some(
+            opcao => referencia.normalize(opcao.value) !== referencia.normalize(valores[referencia.key])
+        )
+    );
 
-    function preview(next) {
-        setError('');
+    function visualizarAlteracoes(proximo) {
+        setErro('');
+
         try {
-            setChanges(planReferences(pair, next));
-            setValues(next);
-            setStep('preview');
-        } catch (e) {
-            setError(e.message);
+            setAlteracoes(planejarReferencias(par, proximo));
+            setValores(proximo);
+            setPasso('preview');
+        } catch (erroCapturado) {
+            setErro(erroCapturado.message);
         }
     }
 
-    async function prepare() {
-        setSaving(true);
-        setError('');
+    async function prepararCopia() {
+        setSalvando(true);
+        setErro('');
+
         try {
-            const edits = changes.map(({fieldId, value}) => ({fieldId, value}));
-            const result = await onExport({caseId: null, edits});
-            validateCopy(workspace, result, changes);
-            setCopy(result);
-            setStep('ready');
-        } catch (e) {
-            setError(e.message || 'Não foi possível validar a cópia.');
+            const edicoes = alteracoes.map(({ fieldId: idCampo, value: valor }) => ({
+                fieldId: idCampo,
+                value: valor
+            }));
+
+            // O par pode cruzar casos. Sem filtro de caso, a cópia inclui todas as entradas sanitizadas.
+            const resultado = await aoExportar({ caseId: null, edits: edicoes });
+
+            validarCopia(areaDeTrabalho, resultado, alteracoes);
+            setCopia(resultado);
+            setPasso('ready');
+        } catch (erroCapturado) {
+            setErro(erroCapturado.message || 'Não foi possível validar a cópia.');
         } finally {
-            setSaving(false);
+            setSalvando(false);
         }
     }
 
-    function report() {
-        const audit = {
-            arquivos: pair.count,
-            alteracoes: changes.map(({index, field}) => ({entrada: index, campo: field.name})),
-            divergenciasComEvidencias: unresolved.map(ref => ref.label),
-            outrosParesSemRevisao: pairs.length - 1
+    function baixarRelatorio() {
+        const relatorio = {
+            arquivos: par.count,
+            alteracoes: alteracoes.map(({ index: indice, field: campo }) => ({ entrada: indice, campo: campo.name })),
+            divergenciasComEvidencias: divergenciasPendentes.map(referencia => referencia.label),
+            outrosParesSemRevisao: pares.length - 1
         };
-        const url = URL.createObjectURL(new Blob([JSON.stringify(audit, null, 2)], {type: 'application/json'}));
+        const url = URL.createObjectURL(new Blob([JSON.stringify(relatorio, null, 2)], { type: 'application/json' }));
         const link = document.createElement('a');
+
         link.href = url;
         link.download = 'relatorio-referencias.json';
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function generate() {
-        const numbers = crypto.getRandomValues(new Uint32Array(2));
-        const fresh = {
-            calc: '8' + String(numbers[0]).padStart(14, '0'),
+    function gerarReferencias() {
+        const numeros = crypto.getRandomValues(new Uint32Array(2));
+        const referenciasGeradas = {
+            calc: '8' + String(numeros[0]).padStart(14, '0'),
             group: crypto.randomUUID(),
-            proposal: '9' + String(numbers[1]).padStart(11, '0')
+            proposal: '9' + String(numeros[1]).padStart(11, '0')
         };
-        setValues(Object.fromEntries(pair.refs.map(ref =>
-            [ref.key, ref.options.length ? values[ref.key] : fresh[ref.key]])));
-        setError('');
+
+        setValores(
+            Object.fromEntries(
+                par.refs.map(referencia => [
+                    referencia.key,
+                    referencia.options.length ? valores[referencia.key] : referenciasGeradas[referencia.key]
+                ])
+            )
+        );
+        setErro('');
     }
 
-    const ready = step === 'ready';
-    const reviewing = step === 'preview' || ready;
-    const warnings = [...new Set([...(workspace.warnings || []), ...(ready ? copy.warnings || [] : [])])];
-    return <section className="reference-review" aria-labelledby="reference-title">
-        <header>
-            {ready ? <CheckCircle size={22}/> : <AlertTriangle size={22}/>}
-            <h2 id="reference-title">{ready ? 'Cópia conferida' : reviewing ? 'Prévia das alterações'
-                : 'Referências divergentes na massa HDI'}</h2>
-        </header>
-        {warnings.length > 0 && <details>
-            <summary>Avisos do lote ({warnings.length})</summary>
-            <ul>{warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
-        </details>}
-        {!reviewing && <>
-            <p>A proposta pode buscar outra cotação ou perder o vínculo com a vistoria e o crivo.</p>
-            {pairs.length > 1 && <label>Par para revisão
-                <select disabled={disabled} value={selection} onChange={event => {
-                    const index = Number(event.target.value);
-                    setSelection(index);
-                    setValues(suggested(pairs[index]));
-                    setError('');
-                }}>
-                    {pairs.map((item, i) => <option value={i} key={i}>
-                        Cotação {item.quote.index} · Proposta {item.proposal.index}
-                    </option>)}
-                </select>
-            </label>}
-            <div className="reference-table"><table>
-                <thead><tr><th>Referência</th><th>Cotação · {pair.quote.index}</th>
-                    <th>Proposta · {pair.proposal.index}</th><th>Conferência</th></tr></thead>
-                <tbody>{pair.refs.map(ref => <tr key={ref.key}>
-                    <th>{ref.label}</th>
-                    <td>{ref.key === 'proposal' ? '—' : masked(pair.quote[ref.key]?.value)}</td>
-                    <td>{masked(pair.proposal[ref.key]?.value)}</td>
-                    <td className={ref.mismatch ? 'reference-alert' : ''}>{ref.mismatch ? 'Divergente' : 'Consistente'}
-                        {ref.options.map(o => <small key={o.label}>{o.label} · {masked(o.value)}</small>)}</td>
-                </tr>)}</tbody>
-            </table></div>
-            {pair.ambiguous && <p className="reference-alert">Vínculo ambíguo. Confira as entradas e escolha os valores manualmente.</p>}
-            {step === 'manual' && <div className="reference-inputs">
-                {pair.refs.map(ref => <label key={ref.key}>{ref.label}
-                    <input value={values[ref.key]} disabled={disabled} autoComplete="off"
-                        onChange={event => setValues({...values, [ref.key]: event.target.value})}/>
-                    <select aria-label={'Origem de ' + ref.label} disabled={disabled} value=""
-                        onChange={event => setValues({...values, [ref.key]: event.target.value})}>
-                        <option value="" disabled>Usar valor de uma entrada</option>
-                        {ref.targets.map(f => <option key={f.id} value={f.value}>
-                            {f.id.startsWith(pair.quote.file.id + ':') ? 'Cotação' : 'Proposta'} · {masked(f.value)}
-                        </option>)}
-                        {ref.options.map(o => <option key={o.label} value={o.value}>{o.label} · {masked(o.value)}</option>)}
-                    </select>
-                </label>)}
-            </div>}
-            {step === 'manual' && pair.refs.some(ref => !ref.options.length) &&
-                <button className="secondary" disabled={disabled} onClick={generate}>
-                    Gerar referências fictícias sem retorno associado
-                </button>}
-        </>}
-        {reviewing && <>
-            <p>O ZIP inclui os {pair.count} arquivos sanitizados. A correção abrange o par selecionado.</p>
-            <button className="secondary" onClick={() => setReveal(!reveal)}>
-                {reveal ? 'Ocultar valores' : 'Mostrar valores'}
-            </button>
-            <div className="reference-table"><table>
-                <thead><tr><th>Entrada</th><th>Campo</th><th>Atual</th><th>Novo</th></tr></thead>
-                <tbody>{changes.map(({fieldId, field, value, index}) => <tr key={fieldId}>
-                    <td>{index}</td><th>{field.name}</th><td>{reveal ? field.value : masked(field.value)}</td>
-                    <td>{reveal ? value : masked(value)}</td>
-                </tr>)}</tbody>
-            </table></div>
-            {unresolved.length > 0 && <p className="reference-alert" role="alert">
-                Ainda há diferenças com outras entradas em {unresolved.map(r => r.label).join(', ')}.
-            </p>}
-            {pairs.length > 1 && <p>Outros pares precisam de revisão. Confira a cópia antes de reutilizá-la.</p>}
-            {ready && <p role="status">As {changes.length} alterações foram conferidas nos arquivos de saída.</p>}
-        </>}
-        {error && <p role="alert" className="error">{error}</p>}
-        <div className="reference-actions">
-            {step === 'inspect' && <button disabled={disabled || pair.ambiguous} onClick={() => preview(suggested(pair))}>
-                Corrigir automaticamente
-            </button>}
-            {step === 'manual' ? <button disabled={disabled} onClick={() => preview(values)}>Ver prévia</button>
-                : <button className="secondary" disabled={disabled} onClick={() => {setError(''); setStep('manual')}}>
-                    Revisar manualmente
-                </button>}
-            {step === 'preview' && <button disabled={disabled} onClick={prepare}>
-                {saving ? 'Conferindo…' : 'Aplicar e validar cópia'}
-            </button>}
-            {ready && <>
-                <button disabled={disabled} onClick={() => downloadWorkspace({...copy, name: 'massa-reconstruida.zip'})}>
-                    <Download size={16}/> Baixar cópia
+    const isPronto = passo === 'ready';
+    const isRevisando = passo === 'preview' || isPronto;
+    const avisos = [...new Set([...(areaDeTrabalho.warnings || []), ...(isPronto ? copia.warnings || [] : [])])];
+
+    return (
+        <section className="reference-review" aria-labelledby="reference-title">
+            <header>
+                {isPronto ? <CheckCircle size={22} /> : <AlertTriangle size={22} />}
+                <h2 id="reference-title">
+                    {isPronto
+                        ? 'Cópia conferida'
+                        : isRevisando
+                          ? 'Prévia das alterações'
+                          : 'Referências divergentes na massa HDI'}
+                </h2>
+            </header>
+            {avisos.length > 0 && (
+                <details>
+                    <summary>Avisos do lote ({avisos.length})</summary>
+                    <ul>
+                        {avisos.map((aviso, indice) => (
+                            <li key={indice}>{aviso}</li>
+                        ))}
+                    </ul>
+                </details>
+            )}
+            {!isRevisando && (
+                <>
+                    <p>A proposta pode buscar outra cotação ou perder o vínculo com a vistoria e o crivo.</p>
+                    {pares.length > 1 && (
+                        <label>
+                            Par para revisão
+                            <select
+                                disabled={isDesabilitado}
+                                value={indiceDoPar}
+                                onChange={evento => {
+                                    const indice = Number(evento.target.value);
+                                    setIndiceDoPar(indice);
+                                    setValores(obterSugestoes(pares[indice]));
+                                    setErro('');
+                                }}
+                            >
+                                {pares.map((item, indiceItem) => (
+                                    <option value={indiceItem} key={indiceItem}>
+                                        Cotação {item.quote.index} · Proposta {item.proposal.index}
+                                    </option>
+                                ))}
+                            </select>
+                        </label>
+                    )}
+                    <div className="reference-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Referência</th>
+                                    <th>Cotação · {par.quote.index}</th>
+                                    <th>Proposta · {par.proposal.index}</th>
+                                    <th>Conferência</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {par.refs.map(referencia => (
+                                    <tr key={referencia.key}>
+                                        <th>{referencia.label}</th>
+                                        <td>
+                                            {referencia.key === 'proposal'
+                                                ? '—'
+                                                : mascararValor(par.quote[referencia.key]?.value)}
+                                        </td>
+                                        <td>{mascararValor(par.proposal[referencia.key]?.value)}</td>
+                                        <td className={referencia.mismatch ? 'reference-alert' : ''}>
+                                            {referencia.mismatch ? 'Divergente' : 'Consistente'}
+                                            {referencia.options.map(opcaoAtual => (
+                                                <small key={opcaoAtual.label}>
+                                                    {opcaoAtual.label} · {mascararValor(opcaoAtual.value)}
+                                                </small>
+                                            ))}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {par.ambiguous && (
+                        <p className="reference-alert">
+                            Vínculo ambíguo. Confira as entradas e escolha os valores manualmente.
+                        </p>
+                    )}
+                    {passo === 'manual' && (
+                        <div className="reference-inputs">
+                            {par.refs.map(referencia => (
+                                <label key={referencia.key}>
+                                    {referencia.label}
+                                    <input
+                                        value={valores[referencia.key]}
+                                        disabled={isDesabilitado}
+                                        autoComplete="off"
+                                        onChange={evento =>
+                                            setValores({ ...valores, [referencia.key]: evento.target.value })
+                                        }
+                                    />
+                                    <select
+                                        aria-label={'Origem de ' + referencia.label}
+                                        disabled={isDesabilitado}
+                                        value=""
+                                        onChange={evento =>
+                                            setValores({ ...valores, [referencia.key]: evento.target.value })
+                                        }
+                                    >
+                                        <option value="" disabled>
+                                            Usar valor de uma entrada
+                                        </option>
+                                        {referencia.targets.map(campoAtual => (
+                                            <option key={campoAtual.id} value={campoAtual.value}>
+                                                {campoAtual.id.startsWith(par.quote.file.id + ':')
+                                                    ? 'Cotação'
+                                                    : 'Proposta'}{' '}
+                                                · {mascararValor(campoAtual.value)}
+                                            </option>
+                                        ))}
+                                        {referencia.options.map(opcaoAtual => (
+                                            <option key={opcaoAtual.label} value={opcaoAtual.value}>
+                                                {opcaoAtual.label} · {mascararValor(opcaoAtual.value)}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            ))}
+                        </div>
+                    )}
+                    {passo === 'manual' && par.refs.some(referencia => !referencia.options.length) && (
+                        <button className="secondary" disabled={isDesabilitado} onClick={gerarReferencias}>
+                            Gerar referências fictícias sem retorno associado
+                        </button>
+                    )}
+                </>
+            )}
+            {isRevisando && (
+                <>
+                    <p>O ZIP inclui os {par.count} arquivos sanitizados. A correção abrange o par selecionado.</p>
+                    <button className="secondary" onClick={() => setValorVisivel(!isValorVisivel)}>
+                        {isValorVisivel ? 'Ocultar valores' : 'Mostrar valores'}
+                    </button>
+                    <div className="reference-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Entrada</th>
+                                    <th>Campo</th>
+                                    <th>Atual</th>
+                                    <th>Novo</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {alteracoes.map(({ fieldId: idCampo, field: campo, value: valor, index: indice }) => (
+                                    <tr key={idCampo}>
+                                        <td>{indice}</td>
+                                        <th>{campo.name}</th>
+                                        <td>{isValorVisivel ? campo.value : mascararValor(campo.value)}</td>
+                                        <td>{isValorVisivel ? valor : mascararValor(valor)}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                    {divergenciasPendentes.length > 0 && (
+                        <p className="reference-alert" role="alert">
+                            Ainda há diferenças com outras entradas em{' '}
+                            {divergenciasPendentes.map(referenciaAtual => referenciaAtual.label).join(', ')}.
+                        </p>
+                    )}
+                    {pares.length > 1 && (
+                        <p>Outros pares precisam de revisão. Confira a cópia antes de reutilizá-la.</p>
+                    )}
+                    {isPronto && (
+                        <p role="status">As {alteracoes.length} alterações foram conferidas nos arquivos de saída.</p>
+                    )}
+                </>
+            )}
+            {erro && (
+                <p role="alert" className="error">
+                    {erro}
+                </p>
+            )}
+            <div className="reference-actions">
+                {passo === 'inspect' && (
+                    <button
+                        disabled={isDesabilitado || par.ambiguous}
+                        onClick={() => visualizarAlteracoes(obterSugestoes(par))}
+                    >
+                        Corrigir automaticamente
+                    </button>
+                )}
+                {passo === 'manual' ? (
+                    <button disabled={isDesabilitado} onClick={() => visualizarAlteracoes(valores)}>
+                        Ver prévia
+                    </button>
+                ) : (
+                    <button
+                        className="secondary"
+                        disabled={isDesabilitado}
+                        onClick={() => {
+                            setErro('');
+                            setPasso('manual');
+                        }}
+                    >
+                        Revisar manualmente
+                    </button>
+                )}
+                {passo === 'preview' && (
+                    <button disabled={isDesabilitado} onClick={prepararCopia}>
+                        {isSalvando ? 'Conferindo…' : 'Aplicar e validar cópia'}
+                    </button>
+                )}
+                {isPronto && (
+                    <>
+                        <button
+                            disabled={isDesabilitado}
+                            onClick={() => baixarMassa({ ...copia, name: 'massa-reconstruida.zip' })}
+                        >
+                            <Download size={16} /> Baixar cópia
+                        </button>
+                        <button disabled={isDesabilitado} className="secondary" onClick={baixarRelatorio}>
+                            Baixar relatório
+                        </button>
+                    </>
+                )}
+                <button disabled={isDesabilitado} className="secondary" onClick={aoManter}>
+                    Manter referências originais
                 </button>
-                <button disabled={disabled} className="secondary" onClick={report}>Baixar relatório</button>
-            </>}
-            <button disabled={disabled} className="secondary" onClick={onKeep}>Manter referências originais</button>
-            <button disabled={disabled} className="secondary" onClick={onCancel}>Cancelar</button>
-        </div>
-    </section>;
+                <button disabled={isDesabilitado} className="secondary" onClick={aoCancelar}>
+                    Cancelar
+                </button>
+            </div>
+        </section>
+    );
 }

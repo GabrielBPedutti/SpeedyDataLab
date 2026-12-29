@@ -30,186 +30,200 @@ class SensitiveRulesTest {
             """
             .trim();
 
-    private Path write(String... rules) throws Exception {
-        Path file = temp.resolve("rules.json");
-        Files.writeString(file, "{\"version\":1,\"rules\":[" + String.join(",", rules) + "]}", StandardCharsets.UTF_8);
-        return file;
+    private Path gravarRegras(String... regras) throws Exception {
+        Path arquivo = temp.resolve("rules.json");
+        Files.writeString(arquivo, "{\"version\":1,\"rules\":[" + String.join(",", regras) + "]}", StandardCharsets.UTF_8);
+        return arquivo;
     }
 
-    private Sanitizer.Input input(String format, String contract, String layout, String text) {
-        return new Sanitizer.Input(format, contract, layout, "UTF-8",
-                Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)));
+    private Sanitizer.Input montarEntrada(String formato, String contrato, String layout, String texto) {
+        return new Sanitizer.Input(formato, contrato, layout, "UTF-8",
+                Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8)));
     }
 
-    private String sanitize(Sanitizer sanitizer, Sanitizer.Input input, List<String> preserve) {
-        var result = sanitizer.sanitize(new Sanitizer.Request(List.of(input), preserve));
-        return new String(Base64.getDecoder().decode(result.files().get(0).contentBase64()), StandardCharsets.UTF_8);
+    private String sanitizarConteudo(Sanitizer sanitizador, Sanitizer.Input entrada, List<String> preservar) {
+        var resultado = sanitizador.sanitize(new Sanitizer.Request(List.of(entrada), preservar));
+        return new String(Base64.getDecoder().decode(resultado.files().get(0).contentBase64()), StandardCharsets.UTF_8);
     }
 
-    private Sanitizer.Input quotation(String contract) {
-        return input("JSON", contract, null, "{\"NumeroCotacaoAutocompara\":\"123456789\"}");
+    private Sanitizer.Input montarCotacao(String contrato) {
+        return montarEntrada("JSON", contrato, null, "{\"NumeroCotacaoAutocompara\":\"123456789\"}");
     }
 
     @Test
     void reloadsAndIsolatesJsonRulesByContract() throws Exception {
-        Path file = write();
-        var sanitizer = new Sanitizer(catalog, file);
-        var quotation = quotation("CotacaoRequest");
-        assertTrue(sanitize(sanitizer, quotation, null).contains("123456789"));
-        write(JSON_RULE);
-        assertFalse(sanitize(sanitizer, quotation, null).contains("123456789"));
-        assertTrue(sanitize(sanitizer, quotation("CrivoRequest"), null).contains("123456789"));
-        write();
-        assertTrue(sanitize(sanitizer, quotation, null).contains("123456789"));
+        Path arquivo = gravarRegras();
+        var sanitizador = new Sanitizer(catalog, arquivo);
+        var cotacao = montarCotacao("CotacaoRequest");
+        assertTrue(sanitizarConteudo(sanitizador, cotacao, null).contains("123456789"));
+        gravarRegras(JSON_RULE);
+        assertFalse(sanitizarConteudo(sanitizador, cotacao, null).contains("123456789"));
+        assertTrue(sanitizarConteudo(sanitizador, montarCotacao("CrivoRequest"), null).contains("123456789"));
+        gravarRegras();
+        assertTrue(sanitizarConteudo(sanitizador, cotacao, null).contains("123456789"));
     }
 
     @Test
     void appliesXmlAndBatchRulesToPreviouslyPreservedFields() throws Exception {
-        var sanitizer = new Sanitizer(catalog, write(XML_RULE, BATCH_RULE));
+        var sanitizador = new Sanitizer(catalog, gravarRegras(XML_RULE, BATCH_RULE));
         String xml = "<xmlEntrada><nomeMarcaVeiculo21>MARCA ORIGINAL</nomeMarcaVeiculo21></xmlEntrada>";
-        assertFalse(sanitize(sanitizer, input("XML", null, null, xml), null).contains("MARCA ORIGINAL"));
+        assertFalse(sanitizarConteudo(sanitizador, montarEntrada("XML", null, null, xml), null)
+                .contains("MARCA ORIGINAL"));
 
-        var record = java.util.stream.StreamSupport
+        var registro = java.util.stream.StreamSupport
                 .stream(catalog.layout(LAYOUT).path("registros").spliterator(), false)
-                .filter(r -> r.path("codigo").asText().equals("CT"))
+                .filter(registroCatalogo -> registroCatalogo.path("codigo").asText().equals("CT"))
                 .findFirst()
                 .orElseThrow();
-        int width = java.util.stream.StreamSupport.stream(record.path("campos").spliterator(), false)
-                .mapToInt(f -> f.path("fim").asInt())
+        int largura = java.util.stream.StreamSupport.stream(registro.path("campos").spliterator(), false)
+                .mapToInt(campoCatalogo -> campoCatalogo.path("fim").asInt())
                 .max()
                 .orElseThrow();
-        char[] chars = " ".repeat(width).toCharArray();
-        chars[0] = 'C';
-        chars[1] = 'T';
-        "PESSOA ORIGINAL".getChars(0, 15, chars, 410);
-        String batch = new String(chars);
-        String result = sanitize(sanitizer, input("BATCH", null, LAYOUT, batch), null);
-        assertEquals(batch.length(), result.length());
-        assertFalse(result.contains("PESSOA ORIGINAL"));
-        assertEquals(batch.substring(0, 410), result.substring(0, 410));
-        assertEquals(batch.substring(440), result.substring(440));
+        char[] caracteres = " ".repeat(largura).toCharArray();
+        caracteres[0] = 'C';
+        caracteres[1] = 'T';
+        "PESSOA ORIGINAL".getChars(0, 15, caracteres, 410);
+        String batch = new String(caracteres);
+        String resultado = sanitizarConteudo(sanitizador, montarEntrada("BATCH", null, LAYOUT, batch), null);
+        assertEquals(batch.length(), resultado.length());
+        assertFalse(resultado.contains("PESSOA ORIGINAL"));
+        assertEquals(batch.substring(0, 410), resultado.substring(0, 410));
+        assertEquals(batch.substring(440), resultado.substring(440));
     }
 
     @Test
     void rejectsConflictingManualPreservation() throws Exception {
-        var sanitizer = new Sanitizer(catalog, write(JSON_RULE));
+        var sanitizador = new Sanitizer(catalog, gravarRegras(JSON_RULE));
         assertThrows(IllegalArgumentException.class,
-                () -> sanitize(sanitizer, quotation("CotacaoRequest"), List.of("NumeroCotacaoAutocompara")));
+                () -> sanitizarConteudo(sanitizador, montarCotacao("CotacaoRequest"),
+                        List.of("NumeroCotacaoAutocompara")));
     }
 
     @Test
     void rejectsWrongProjectDuplicateAndInvalidCoordinates() {
         assertThrows(IllegalArgumentException.class,
-                () -> SensitiveRules.load(catalog, write(BATCH_RULE.replace("\"ACHDI\"", "\"SA\""))));
-        assertThrows(IllegalArgumentException.class, () -> SensitiveRules.load(catalog, write(JSON_RULE, JSON_RULE)));
+                () -> SensitiveRules.load(catalog, gravarRegras(BATCH_RULE.replace("\"ACHDI\"", "\"SA\""))));
+        assertThrows(IllegalArgumentException.class, () -> SensitiveRules.load(catalog, gravarRegras(JSON_RULE,
+                JSON_RULE)));
         assertThrows(IllegalArgumentException.class,
-                () -> SensitiveRules.load(catalog, write(BATCH_RULE.replace(",\"start\":411", ""))));
+                () -> SensitiveRules.load(catalog, gravarRegras(BATCH_RULE.replace(",\"start\":411", ""))));
         assertThrows(IllegalArgumentException.class,
-                () -> SensitiveRules.load(catalog, write(BATCH_RULE.replace("\"start\":411", "\"start\":412"))));
+                () -> SensitiveRules.load(catalog, gravarRegras(BATCH_RULE.replace("\"start\":411", "\"start\":412"))));
         assertThrows(IllegalArgumentException.class, () -> SensitiveRules.load(catalog,
-                write(JSON_RULE.replace("NumeroCotacaoAutocompara", "numeroCotacaoAutocompara"))));
+                gravarRegras(JSON_RULE.replace("NumeroCotacaoAutocompara", "numeroCotacaoAutocompara"))));
     }
 
     @Test
     void rejectsInvalidOrMissingExternalJsonAndFailsClosedOnReload() throws Exception {
-        Path file = temp.resolve("rules.json");
-        assertThrows(RuntimeException.class, () -> SensitiveRules.load(catalog, file));
-        write(JSON_RULE);
-        var sanitizer = new Sanitizer(catalog, file);
-        Files.writeString(file, "{invalid", StandardCharsets.UTF_8);
-        assertThrows(RuntimeException.class, () -> sanitize(sanitizer, quotation("CotacaoRequest"), null));
+        Path arquivo = temp.resolve("rules.json");
+        assertThrows(RuntimeException.class, () -> SensitiveRules.load(catalog, arquivo));
+        gravarRegras(JSON_RULE);
+        var sanitizador = new Sanitizer(catalog, arquivo);
+        Files.writeString(arquivo, "{invalid", StandardCharsets.UTF_8);
+        assertThrows(RuntimeException.class, () -> sanitizarConteudo(sanitizador, montarCotacao("CotacaoRequest"), null));
     }
 
     @Test
     void newFieldIsExplicitAndProjectSpecific() throws Exception {
-        String rule = """
+        String regra = """
                 {"project":"ACAllianz","format":"JSON","layout":"CotacaoRequest","field":"ApelidoSegurado","newField":true,"action":"NAME"}
                 """;
-        var sanitizer = new Sanitizer(catalog, write(rule));
-        var dto = input("JSON", "CotacaoRequest", null, "{\"ApelidoSegurado\":\"EXEMPLO TESTE\"}");
-        assertThrows(IllegalArgumentException.class, () -> sanitize(sanitizer, dto, null));
-        for (String project : List.of("ACHDI", "ACSA", "ACZurich", "erro")) {
-            var other = new Sanitizer.Input("JSON", dto.contract(), null, "UTF-8", dto.contentBase64(), project);
-            assertThrows(IllegalArgumentException.class, () -> sanitize(sanitizer, other, null));
+        var sanitizador = new Sanitizer(catalog, gravarRegras(regra));
+        var requisicaoDto = montarEntrada("JSON", "CotacaoRequest", null, "{\"ApelidoSegurado\":\"EXEMPLO TESTE\"}");
+        assertThrows(IllegalArgumentException.class, () -> sanitizarConteudo(sanitizador, requisicaoDto, null));
+
+        for (String projeto : List.of("ACHDI", "ACSA", "ACZurich", "erro")) {
+            var outro = new Sanitizer.Input("JSON", requisicaoDto.contract(), null, "UTF-8",
+                    requisicaoDto.contentBase64(), projeto);
+            assertThrows(IllegalArgumentException.class, () -> sanitizarConteudo(sanitizador, outro, null));
         }
-        var correct = new Sanitizer.Input("JSON", dto.contract(), null, "UTF-8", dto.contentBase64(), "ACAllianz");
-        assertFalse(sanitize(sanitizer, correct, null).contains("EXEMPLO TESTE"));
-        var previous = System.getProperty("speedy.sensitiveRules");
+
+        var correto = new Sanitizer.Input("JSON", requisicaoDto.contract(), null, "UTF-8",
+                requisicaoDto.contentBase64(), "ACAllianz");
+        assertFalse(sanitizarConteudo(sanitizador, correto, null).contains("EXEMPLO TESTE"));
+        var anterior = System.getProperty("speedy.sensitiveRules");
+
         try {
             System.setProperty("speedy.sensitiveRules", temp.resolve("rules.json").toString());
-            var service = new FileSanitization(catalog);
-            var file = new FileSanitization.Request("sample.json", dto.contentBase64(), null, null, "ACAllianz");
-            assertEquals("CotacaoRequest", service.inspect(file).contract());
-            var out = service.sanitize(file).files().get(0);
-            assertFalse(new String(Base64.getDecoder().decode(out.contentBase64()), StandardCharsets.UTF_8)
+            var servico = new FileSanitization(catalog);
+            var arquivo = new FileSanitization.Request("sample.json", requisicaoDto.contentBase64(), null, null,
+                    "ACAllianz");
+            assertEquals("CotacaoRequest", servico.inspect(arquivo).contract());
+            var saida = servico.sanitize(arquivo).files().get(0);
+            assertFalse(new String(Base64.getDecoder().decode(saida.contentBase64()), StandardCharsets.UTF_8)
                     .contains("EXEMPLO TESTE"));
         } finally {
-            if (previous == null) {
+            if (anterior == null) {
                 System.clearProperty("speedy.sensitiveRules");
             } else {
-                System.setProperty("speedy.sensitiveRules", previous);
+                System.setProperty("speedy.sensitiveRules", anterior);
             }
         }
     }
 
     @Test
     void exportProfilesUseExactSchemaAndRefreshDescription() throws Exception {
-        var sanitizer = new Sanitizer(catalog, write(
+        var sanitizador = new Sanitizer(catalog, gravarRegras(
                 """
                         {"project":"ACHDI","format":"JSON","layout":"ACHDI-CotacaoRequest","field":"CepPernoite","action":"DIGITS"}
                         """,
                 """
                         {"project":"SA","format":"XML","layout":"SA-RetornoProposta","field":"Retorno.Voucher","action":"NAME"}
                         """));
-        var json = input("JSON", "ACHDI-CotacaoRequest", null, "{\"CepPernoite\":\"12345678\"}");
-        assertFalse(sanitize(sanitizer, json, null).contains("12345678"));
-        var xml = input("XML", "SA-RetornoProposta", null, "<Retorno><Voucher>TESTE EXEMPLO</Voucher></Retorno>");
-        assertFalse(sanitize(sanitizer, xml, null).contains("TESTE EXEMPLO"));
-        var catalogView = (com.fasterxml.jackson.databind.JsonNode) sanitizer.description();
-        assertEquals(2, catalogView.at("/sensitiveRules/rules").size());
-        assertThrows(IllegalArgumentException.class, () -> sanitizer.sanitize(
+        var json = montarEntrada("JSON", "ACHDI-CotacaoRequest", null, "{\"CepPernoite\":\"12345678\"}");
+        assertFalse(sanitizarConteudo(sanitizador, json, null).contains("12345678"));
+        var xml = montarEntrada("XML", "SA-RetornoProposta", null, "<Retorno><Voucher>TESTE EXEMPLO</Voucher></Retorno>");
+        assertFalse(sanitizarConteudo(sanitizador, xml, null).contains("TESTE EXEMPLO"));
+        var visualizacaoCatalogo = (com.fasterxml.jackson.databind.JsonNode) sanitizador.description();
+        assertEquals(2, visualizacaoCatalogo.at("/sensitiveRules/rules").size());
+        assertThrows(IllegalArgumentException.class, () -> sanitizador.sanitize(
                 new Sanitizer.Request(List.of(json), null, null, List.of("ACHDI-CotacaoRequest:CepPernoite"))));
-        write();
-        assertTrue(sanitize(sanitizer, json, null).contains("12345678"));
+        gravarRegras();
+        assertTrue(sanitizarConteudo(sanitizador, json, null).contains("12345678"));
     }
 
     @Test
     void cannotWeakenDefaultPoliciesOrSkipUnknownFields() throws Exception {
-        for (String invalid : List.of(JSON_RULE.replace("DIGITS", "PRESERVE"), JSON_RULE.replace("DIGITS", "INVALID"),
+        for (String invalido : List.of(JSON_RULE.replace("DIGITS", "PRESERVE"), JSON_RULE.replace("DIGITS", "INVALID"),
                 BATCH_RULE.replace("NAME", "DIGITS"),
                 JSON_RULE.replace("\"action\":", "\"action\":\"NAME\",\"action\":"))) {
-            assertThrows(IllegalArgumentException.class, () -> SensitiveRules.load(catalog, write(invalid)));
+            assertThrows(IllegalArgumentException.class, () -> SensitiveRules.load(catalog, gravarRegras(invalido)));
         }
-        var sanitizer = new Sanitizer(catalog, write(JSON_RULE));
-        assertThrows(IllegalArgumentException.class, () -> sanitize(sanitizer,
-                input("JSON", "CotacaoRequest", null, "{\"CampoSemContrato\":\"teste\"}"), null));
-        write(JSON_RULE.replace("DIGITS", "REVIEW"));
-        assertThrows(IllegalArgumentException.class, () -> sanitize(sanitizer, quotation("CotacaoRequest"), null));
+
+        var sanitizador = new Sanitizer(catalog, gravarRegras(JSON_RULE));
+        assertThrows(IllegalArgumentException.class, () -> sanitizarConteudo(sanitizador,
+                montarEntrada("JSON", "CotacaoRequest", null, "{\"CampoSemContrato\":\"teste\"}"), null));
+        gravarRegras(JSON_RULE.replace("DIGITS", "REVIEW"));
+        assertThrows(IllegalArgumentException.class, () -> sanitizarConteudo(sanitizador,
+                montarCotacao("CotacaoRequest"), null));
     }
 
     @Test
     void batchRuleTargetsOnlyOneExactRangeAndLayout() throws Exception {
-        String rule = """
+        String regra = """
                 {"project":"ACHDI","format":"BATCH","layout":"ACHDI-TProcessamentoTipado6572Apolice","record":"IT","field":"cepDoLocalDeTrafego","start":72,"action":"DIGITS"}
                 """;
-        var sanitizer = new Sanitizer(catalog, write(rule));
-        String it = "IT06572" + " ".repeat(64) + "12345678" + " ".repeat(819) + "\r\n";
-        String changed = sanitize(sanitizer, input("BATCH", null, LAYOUT, it), null);
-        assertNotEquals(it.substring(71, 79), changed.substring(71, 79));
-        assertEquals(it.substring(0, 71), changed.substring(0, 71));
-        assertEquals(it.substring(79), changed.substring(79));
-        String sa = it.replace("06572", "01589");
-        assertEquals(sa, sanitize(sanitizer, input("BATCH", null, "SA-TProcessamentoTipado1589Apolice", sa), null));
+        var sanitizador = new Sanitizer(catalog, gravarRegras(regra));
+        String registroIt = "IT06572" + " ".repeat(64) + "12345678" + " ".repeat(819) + "\r\n";
+        String alterado = sanitizarConteudo(sanitizador, montarEntrada("BATCH", null, LAYOUT, registroIt), null);
+        assertNotEquals(registroIt.substring(71, 79), alterado.substring(71, 79));
+        assertEquals(registroIt.substring(0, 71), alterado.substring(0, 71));
+        assertEquals(registroIt.substring(79), alterado.substring(79));
+        String arquivoSa = registroIt.replace("06572", "01589");
+        assertEquals(arquivoSa, sanitizarConteudo(sanitizador, montarEntrada("BATCH", null,
+                "SA-TProcessamentoTipado1589Apolice", arquivoSa), null));
     }
 
     @Test
     void knownJsonFieldIsIsolatedByProject() throws Exception {
-        var sanitizer = new Sanitizer(catalog, write(JSON_RULE.replace("\"AC\"", "\"ACHDI\"")));
-        var q = quotation("CotacaoRequest");
-        assertThrows(IllegalArgumentException.class, () -> sanitize(sanitizer, q, null));
-        var hdi = new Sanitizer.Input("JSON", q.contract(), null, q.encoding(), q.contentBase64(), "ACHDI");
-        var acsa = new Sanitizer.Input("JSON", q.contract(), null, q.encoding(), q.contentBase64(), "ACSA");
-        assertFalse(sanitize(sanitizer, hdi, null).contains("123456789"));
-        assertTrue(sanitize(sanitizer, acsa, null).contains("123456789"));
+        var sanitizador = new Sanitizer(catalog, gravarRegras(JSON_RULE.replace("\"AC\"", "\"ACHDI\"")));
+        var consulta = montarCotacao("CotacaoRequest");
+        assertThrows(IllegalArgumentException.class, () -> sanitizarConteudo(sanitizador, consulta, null));
+        var entrada = new Sanitizer.Input("JSON", consulta.contract(), null, consulta.encoding(),
+                consulta.contentBase64(), "ACHDI");
+        var acsa = new Sanitizer.Input("JSON", consulta.contract(), null, consulta.encoding(),
+                consulta.contentBase64(), "ACSA");
+        assertFalse(sanitizarConteudo(sanitizador, entrada, null).contains("123456789"));
+        assertTrue(sanitizarConteudo(sanitizador, acsa, null).contains("123456789"));
     }
 }

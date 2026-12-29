@@ -34,6 +34,8 @@ public final class Model {
             profile = profile == null ? (product.equals("SA") ? "RCF" : "PADRAO") : profile;
             movements = movements == null || movements.isEmpty() ? List.of("EMISSAO") : List.copyOf(movements);
             referenceDate = referenceDate == null ? LocalDate.of(2026, 9, 30) : referenceDate;
+
+            // A ordenação fixa das opções e personalizações estabiliza a serialização.
             options = options == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(options));
             overrides = overrides == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(overrides));
             mutations = mutations == null ? List.of() : List.copyOf(mutations);

@@ -10,161 +10,179 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.canonical;
-import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.policy;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.normalizarNome;
+import static br.com.speedyofficer.datalab.sanitization.FieldPolicies.obterPolitica;
 
 /** Processes recognized messages and delegates embedded records to the batch handler. */
 final class ObservationSanitizer implements SanitizationContext.Messages {
 
-    private final Catalog catalog;
-    private final BatchSanitizer batch;
+    private final Catalog catalogoDeContratos;
+    private final BatchSanitizer sanitizadorBatch;
 
-    ObservationSanitizer(Catalog catalog, BatchSanitizer batch) {
-        this.catalog = catalog;
-        this.batch = batch;
+    ObservationSanitizer(Catalog catalogo, BatchSanitizer registrosBatch) {
+        this.catalogoDeContratos = catalogo;
+        this.sanitizadorBatch = registrosBatch;
     }
 
     @Override
-    public String observation(String text, SanitizationContext ctx, int file, String path) {
-        if (text.isBlank()) {
-            return text;
+    public String observation(String texto, SanitizationContext contexto, int arquivo, String caminho) {
+        if (texto.isBlank()) {
+            return texto;
         }
-        if (PartnerMessagePolicy.vehicle(text) != null) {
-            return partnerMessage(text, ctx, file, path);
+        if (PartnerMessagePolicy.buscarMensagemDeVeiculo(texto) != null) {
+            return partnerMessage(texto, contexto, arquivo, caminho);
         }
-        var validations = ObservationPolicy.validationMessages(text);
-        if (validations != null) {
-            if (++ctx.observationDepth > 8) {
+
+        var validacoes = ObservationPolicy.validationMessages(texto);
+        if (validacoes != null) {
+            if (++contexto.profundidadeDaObservacao > 8) {
                 throw new IllegalArgumentException("Observacao excede profundidade8");
             }
+
             try {
-                if (text.contains(". Originado em: ")) {
+                if (texto.contains(". Originado em: ")) {
                     throw new IllegalArgumentException("Causas da excecao exigem politica antes de sanitizar");
                 }
-                List<LiteralPatcher.Patch> patches = new ArrayList<>();
+
+                List<LiteralPatcher.Patch> edicoesPontuais = new ArrayList<>();
                 int cursor = 0;
-                for (int i = 0; i < validations.size(); i++) {
-                    String part = validations.get(i),
-                            value = observation(part, ctx, file, path + ".validacao[" + i + "]");
-                    int start = text.indexOf(part, cursor);
-                    if (start < 0) {
+
+                for (int indice = 0; indice < validacoes.size(); indice++) {
+                    String parte = validacoes.get(indice),
+                            valor = observation(parte, contexto, arquivo, caminho + ".validacao[" + indice + "]");
+                    int inicio = texto.indexOf(parte, cursor);
+                    if (inicio < 0) {
                         throw new IllegalArgumentException("Envelope de validacao ambiguo");
                     }
-                    if (!part.equals(value)) {
-                        patches.add(new LiteralPatcher.Patch(start, start + part.length(), value));
+                    if (!parte.equals(valor)) {
+                        edicoesPontuais.add(new LiteralPatcher.Patch(inicio, inicio + parte.length(), valor));
                     }
-                    cursor = start + part.length();
+                    cursor = inicio + parte.length();
                 }
-                ctx.note(file, path, "REPLACE", "OBSERVATION_JAVA_ENVELOPE_SANITIZED");
-                return LiteralPatcher.apply(text, patches);
+                contexto.registrarAlteracao(arquivo, caminho, "REPLACE", "OBSERVATION_JAVA_ENVELOPE_SANITIZED");
+                return LiteralPatcher.apply(texto, edicoesPontuais);
             } finally {
-                ctx.observationDepth--;
+                contexto.profundidadeDaObservacao--;
             }
         }
-        var embedded = ObservationPolicy.embedded(text);
-        if (embedded != null) {
-            if (ctx.observationLayout == null) {
+
+        var embutido = ObservationPolicy.embedded(texto);
+        if (embutido != null) {
+            if (contexto.layoutDaObservacao == null) {
                 throw new IllegalArgumentException("Observacao com linha embutida exige layout explicito");
             }
-            if (!embedded.line().startsWith(embedded.record())) {
+            if (!embutido.line().startsWith(embutido.record())) {
                 throw new IllegalArgumentException("Registro da observacao contradiz a linha embutida");
             }
-            var layout = catalog.layout(ctx.observationLayout);
-            JsonNode record = null;
-            for (JsonNode r : layout.path("registros")) {
-                if (r.path("codigo").asText().equals(embedded.record())) {
-                    record = r;
+
+            var layout = catalogoDeContratos.layout(contexto.layoutDaObservacao);
+            JsonNode registro = null;
+
+            for (JsonNode registroCatalogo : layout.path("registros")) {
+                if (registroCatalogo.path("codigo").asText().equals(embutido.record())) {
+                    registro = registroCatalogo;
                 }
             }
-            if (record == null) {
+            if (registro == null) {
                 throw new IllegalArgumentException("Registro da observacao fora do layout");
             }
-            if (embedded.record().equals("13")) {
-                record = BatchSanitizer.record13(ctx, ctx.observationLayout, embedded.line());
+            if (embutido.record().equals("13")) {
+                registro = BatchSanitizer.obterLayoutDoRegistro13(contexto, contexto.layoutDaObservacao, embutido.line());
             }
-            for (JsonNode f : record.path("campos")) {
-                if (Set.of("resto", "conteudo").contains(canonical(f.path("nome").asText()))) {
+
+            for (JsonNode campoCatalogo : registro.path("campos")) {
+                if (Set.of("resto", "conteudo").contains(normalizarNome(campoCatalogo.path("nome").asText()))) {
                     throw new IllegalArgumentException(
                             "Registro da observacao tem estrutura sem politica; selecione outra politica ou remova o texto");
                 }
             }
-            String line = batch.sanitize(embedded.line(), ctx.observationLayout, ctx, file);
-            if (!ObservationPolicy.technical(embedded.diagnostic())) {
+
+            String linha = sanitizadorBatch.sanitizar(embutido.line(), contexto.layoutDaObservacao, contexto, arquivo);
+            if (!ObservationPolicy.technical(embutido.diagnostic())) {
                 throw new IllegalArgumentException(
                         "Diagnostico da observacao sem politica; revise ou selecione remocao explicita");
             }
-            String diagnostic = embedded.diagnostic();
-            ctx.note(file, path, "REPLACE", "OBSERVATION_EMBEDDED_LINE_SANITIZED");
-            if (!diagnostic.equals(embedded.diagnostic())) {
-                ctx.note(file, path + ".mensagem", "REPLACE", "OBSERVATION_DIAGNOSTIC_CLEARED");
+
+            String diagnostico = embutido.diagnostic();
+            contexto.registrarAlteracao(arquivo, caminho, "REPLACE", "OBSERVATION_EMBEDDED_LINE_SANITIZED");
+            if (!diagnostico.equals(embutido.diagnostic())) {
+                contexto.registrarAlteracao(arquivo, caminho + ".mensagem", "REPLACE", "OBSERVATION_DIAGNOSTIC_CLEARED");
             }
-            return text.substring(0, text.length() - embedded.line().length() - 1) + line + "\"";
+
+            return texto.substring(0, texto.length() - embutido.line().length() - 1) + linha + "\"";
         }
-        var invalid = ObservationPolicy.invalidValue(text);
-        if (invalid != null) {
-            String name = null;
-            for (JsonNode l : catalog.layouts()) {
-                for (JsonNode r : l.path("registros")) {
-                    for (JsonNode f : r.path("campos")) {
-                        if (canonical(f.path("nome").asText()).equals(canonical(invalid.field()))) {
-                            name = f.path("nome").asText();
+
+        var invalido = ObservationPolicy.invalidValue(texto);
+        if (invalido != null) {
+            String nome = null;
+            for (JsonNode layoutCandidato : catalogoDeContratos.layouts()) {
+                for (JsonNode registroCatalogo : layoutCandidato.path("registros")) {
+                    for (JsonNode campoCatalogo : registroCatalogo.path("campos")) {
+                        if (normalizarNome(campoCatalogo.path("nome").asText()).equals(normalizarNome(invalido.field()))) {
+                            nome = campoCatalogo.path("nome").asText();
                         }
                     }
                 }
             }
-            if (name != null && Set
+            if (nome != null && Set
                     .of("NAME", "DOCUMENT", "EMAIL", "PHONE", "DIGITS", "CARD", "TOKEN", "ADDRESS", "PLATE", "VIN")
-                    .contains(policy(name))) {
-                String value;
-                if (policy(name).equals("DOCUMENT")) {
+                    .contains(obterPolitica(nome))) {
+                String valor;
+                if (obterPolitica(nome).equals("DOCUMENT")) {
                     try {
-                        TaxDocument.parse(ctx.documentTypes.getOrDefault(canonical(name), name), invalid.value());
-                        value = ctx.replace(name, invalid.value(), 0, file, path + ".valor");
-                    } catch (IllegalArgumentException e) {
-                        value = "[documento invalido removido]";
-                        ctx.note(file, path + ".valor", "REPLACE", "OBSERVATION_INVALID_DOCUMENT_CLEARED");
+                        TaxDocument.parse(contexto.tiposDeDocumento.getOrDefault(normalizarNome(nome), nome),
+                                invalido.value());
+                        valor = contexto.substituirValor(nome, invalido.value(), 0, arquivo, caminho + ".valor");
+                    } catch (IllegalArgumentException excecao) {
+                        valor = "[documento invalido removido]";
+                        contexto.registrarAlteracao(arquivo, caminho + ".valor", "REPLACE",
+                                "OBSERVATION_INVALID_DOCUMENT_CLEARED");
                     }
-                } else if (Set.of("NAME", "EMAIL", "ADDRESS").contains(policy(name))) {
+                } else if (Set.of("NAME", "EMAIL", "ADDRESS").contains(obterPolitica(nome))) {
                     // The validation message itself describes an overlong value.
-                    int size = invalid.value().length();
-                    value = ctx.replace(name, invalid.value(), size, file, path + ".valor");
-                    value += " ".repeat(size - value.length());
+                    int tamanho = invalido.value().length();
+                    valor = contexto.substituirValor(nome, invalido.value(), tamanho, arquivo, caminho + ".valor");
+                    valor += " ".repeat(tamanho - valor.length());
                 } else {
-                    value = ctx.replace(name, invalid.value(), 0, file, path + ".valor");
+                    valor = contexto.substituirValor(nome, invalido.value(), 0, arquivo, caminho + ".valor");
                 }
-                ctx.note(file, path, "REPLACE", "OBSERVATION_VALIDATION_VALUE_SANITIZED");
-                int start = (text.startsWith(". ") ? 2 : 0) + "O valor ".length();
-                ctx.note(file, path + ".valor", "REPLACE", "ORIGINAL_VALUE_LENGTH_" + invalid.value().length());
-                return text.substring(0, start) + value + text.substring(start + invalid.value().length());
+                contexto.registrarAlteracao(arquivo, caminho, "REPLACE", "OBSERVATION_VALIDATION_VALUE_SANITIZED");
+                int inicio = (texto.startsWith(". ") ? 2 : 0) + "O valor ".length();
+                contexto.registrarAlteracao(arquivo, caminho + ".valor", "REPLACE", "ORIGINAL_VALUE_LENGTH_"
+                        + invalido.value().length());
+                return texto.substring(0, inicio) + valor + texto.substring(inicio + invalido.value().length());
             }
         }
-        if (ObservationPolicy.technical(text)) {
-            ctx.note(file, path, "PRESERVE", "OBSERVATION_TECHNICAL_RECOGNIZED");
-            return text;
+        if (ObservationPolicy.technical(texto)) {
+            contexto.registrarAlteracao(arquivo, caminho, "PRESERVE", "OBSERVATION_TECHNICAL_RECOGNIZED");
+            return texto;
         }
-        throw new IllegalArgumentException("Observação sem regra de sanitização no campo " + path
+        throw new IllegalArgumentException("Observação sem regra de sanitização no campo " + caminho
                 + ". Confira o layout da observação antes de exportar.");
     }
 
     @Override
-    public String partnerMessage(String text, SanitizationContext ctx, int file, String path) {
-        var m = PartnerMessagePolicy.vehicle(text);
-        if (m != null) {
-            String plate = ctx.replaceAs("Placa", m.group(1), 0, file, path + ".placa", "PLATE"),
-                    vin = ctx.replaceAs("Chassi", m.group(2), 0, file, path + ".chassi", "VIN");
-            ctx.note(file, path, "REPLACE", "PARTNER_VEHICLE_MESSAGE_SANITIZED");
-            return text.substring(0, m.start(1)) + plate + text.substring(m.end(1), m.start(2)) + vin
-                    + text.substring(m.end(2));
+    public String partnerMessage(String texto, SanitizationContext contexto, int arquivo, String caminho) {
+        var correspondencia = PartnerMessagePolicy.buscarMensagemDeVeiculo(texto);
+        if (correspondencia != null) {
+            String placa = contexto.substituirComAcao("Placa", correspondencia.group(1), 0, arquivo, caminho
+                    + ".placa", "PLATE"),
+                    vin = contexto.substituirComAcao("Chassi", correspondencia.group(2), 0, arquivo, caminho
+                            + ".chassi", "VIN");
+            contexto.registrarAlteracao(arquivo, caminho, "REPLACE", "PARTNER_VEHICLE_MESSAGE_SANITIZED");
+            return texto.substring(0, correspondencia.start(1)) + placa + texto.substring(correspondencia.end(1),
+                    correspondencia.start(2)) + vin
+                    + texto.substring(correspondencia.end(2));
         }
-        if (PartnerMessagePolicy.business(text) || AchdiPolicies.partnerBusiness(text)
-                || AchdiPolicies.soapMessage(ctx.contract, path, text)) {
-            ctx.note(file, path, "PRESERVE", "PARTNER_BUSINESS_MESSAGE_RECOGNIZED");
-            return text;
+        if (PartnerMessagePolicy.isMensagemDeNegocio(texto) || AchdiPolicies.isMensagemDeNegocioDoParceiro(texto)
+                || AchdiPolicies.isMensagemSoapAceita(contexto.contratoAtual, caminho, texto)) {
+            contexto.registrarAlteracao(arquivo, caminho, "PRESERVE", "PARTNER_BUSINESS_MESSAGE_RECOGNIZED");
+            return texto;
         }
-        if (text.isBlank()) {
-            return text;
+        if (texto.isBlank()) {
+            return texto;
         }
-        throw new IllegalArgumentException("Mensagem da seguradora sem regra de sanitização no campo " + path
+        throw new IllegalArgumentException("Mensagem da seguradora sem regra de sanitização no campo " + caminho
                 + ". Revise o formato da mensagem antes de exportar.");
     }
 }

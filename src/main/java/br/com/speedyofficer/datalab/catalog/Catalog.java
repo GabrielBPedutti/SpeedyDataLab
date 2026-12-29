@@ -13,53 +13,54 @@ import java.util.List;
 public final class Catalog {
 
     public static final ObjectMapper JSON = CatalogJson.JSON;
-    private final JsonNode inventory, layouts;
+    private final JsonNode inventarioDoCatalogo, definicoesDeLayout;
 
     public Catalog() {
         try {
-            inventory = load("/catalog/inventory.json");
-            layouts = load("/catalog/layouts.json");
-            RenewalDetails.correctLayouts(layouts);
-        } catch (IOException e) {
-            throw new IllegalStateException("Execute python scripts/inventory.py", e);
+            inventarioDoCatalogo = carregar("/catalog/inventory.json");
+            definicoesDeLayout = carregar("/catalog/layouts.json");
+            RenewalDetails.corrigirLayouts(definicoesDeLayout);
+        } catch (IOException excecao) {
+            throw new IllegalStateException("Execute python scripts/inventory.py", excecao);
         }
     }
 
-    private JsonNode load(String path) throws IOException {
-        try (InputStream in = Catalog.class.getResourceAsStream(path)) {
-            if (in == null) {
-                throw new IOException("Catalogo ausente: " + path);
+    private JsonNode carregar(String caminho) throws IOException {
+        try (InputStream entrada = Catalog.class.getResourceAsStream(caminho)) {
+            if (entrada == null) {
+                throw new IOException("Catalogo ausente: " + caminho);
             }
-            return JSON.readTree(in);
+
+            return JSON.readTree(entrada);
         }
     }
 
     public JsonNode inventory() {
-        return inventory.deepCopy();
+        return inventarioDoCatalogo.deepCopy();
     }
 
     public JsonNode product(String id) {
-        for (JsonNode p : inventory.path("products")) {
-            if (p.path("id").asText().equals(id)) {
-                return p;
+        for (JsonNode produtoCatalogo : inventarioDoCatalogo.path("products")) {
+            if (produtoCatalogo.path("id").asText().equals(id)) {
+                return produtoCatalogo;
             }
         }
         throw new IllegalArgumentException("Produto desconhecido: " + id);
     }
 
     public JsonNode contract(String id) {
-        for (JsonNode c : inventory.path("contracts")) {
-            if (c.path("id").asText().equals(id)) {
-                return c;
+        for (JsonNode contratoCatalogo : inventarioDoCatalogo.path("contracts")) {
+            if (contratoCatalogo.path("id").asText().equals(id)) {
+                return contratoCatalogo;
             }
         }
         throw new IllegalArgumentException("Contrato desconhecido: " + id);
     }
 
     public JsonNode layout(String id) {
-        for (JsonNode l : layouts.path("layouts")) {
-            if (l.path("nome").asText().equals(id)) {
-                return l;
+        for (JsonNode layoutCandidato : definicoesDeLayout.path("layouts")) {
+            if (layoutCandidato.path("nome").asText().equals(id)) {
+                return layoutCandidato;
             }
         }
         throw new IllegalArgumentException("Layout desconhecido: " + id);
@@ -67,135 +68,149 @@ public final class Catalog {
 
     public String layoutFor(String product, String movement, String direction) {
         if (direction.equals("IDA")) {
-            String key = product + "-TProcesso";
-            for (JsonNode l : layouts.path("layouts")) {
-                if (l.path("nome").asText().equals(key)) {
-                    return key;
+            String chave = product + "-TProcesso";
+            for (JsonNode layoutCandidato : definicoesDeLayout.path("layouts")) {
+                if (layoutCandidato.path("nome").asText().equals(chave)) {
+                    return chave;
                 }
             }
+
             return "santander-emissao-propostas";
         }
-        String clazz = product.equals("SA") ? "TProcessamentoTipado1589"
+
+        String classe = product.equals("SA") ? "TProcessamentoTipado1589"
                 : product.equals("ACAllianz") ? "TProcessamentoTipado5177" : "TProcessamentoTipado6572";
-        String suffix = switch (movement) {
+        String sufixo = switch (movement) {
             case "PARCELA", "COMISSAO" ->
                 product.equals("ACAllianz") ? "ParcelaComissao" : movement.equals("PARCELA") ? "Parcela" : "Comissao";
             case "RECUSA" -> "PropostasRecusadas";
             default -> "Apolice";
         };
-        return product + "-" + clazz + suffix;
+        return product + "-" + classe + sufixo;
     }
 
     public JsonNode domains() {
-        return inventory.path("domains");
+        return inventarioDoCatalogo.path("domains");
     }
 
     public JsonNode layouts() {
-        return layouts.path("layouts").deepCopy();
+        return definicoesDeLayout.path("layouts").deepCopy();
     }
 
     public JsonNode xmlFields() {
         try {
-            return load("/catalog/xml-sa-fields.json").path("fields");
-        } catch (IOException e) {
-            throw new IllegalStateException("Contrato XML SA ausente", e);
+            return carregar("/catalog/xml-sa-fields.json").path("fields");
+        } catch (IOException excecao) {
+            throw new IllegalStateException("Contrato XML SA ausente", excecao);
         }
     }
 
     public List<JsonNode> fields(String contract) {
-        List<JsonNode> out = new ArrayList<>();
-        contract(contract).path("fields").forEach(out::add);
-        return out;
+        List<JsonNode> saida = new ArrayList<>();
+        contract(contract).path("fields").forEach(saida::add);
+        return saida;
     }
 
     public JsonNode generationFields(String product, String movement, String channel) {
-        JsonNode p = product(product);
-        if (!has(p.path("movements"), movement) || !has(p.path("channels"), channel)) {
+        JsonNode produtoCatalogo = product(product);
+        if (!contemValor(produtoCatalogo.path("movements"), movement)
+                || !contemValor(produtoCatalogo.path("channels"), channel)) {
             throw new IllegalArgumentException("Movimento ou canal indisponivel");
         }
-        var out = JSON.createArrayNode();
+
+        var saida = JSON.createArrayNode();
         if (channel.equals("JSON") || channel.equals("XML")) {
-            String root = switch (movement) {
+            String raiz = switch (movement) {
                 case "COTACAO" -> "CotacaoRequest";
                 case "CRIVO" -> "CrivoRequest";
                 case "VISTORIA" -> "VistoriaRequest";
                 default -> "PropostaRequest";
             };
-            for (String id : root.equals("PropostaRequest")
-                    ? List.of(root, "PropostaParcelaRequest", "PropostaCoberturaRequest")
-                    : List.of(root)) {
-                for (JsonNode f : fields(id)) {
-                    var item = f.deepCopy();
-                    var o = (com.fasterxml.jackson.databind.node.ObjectNode) item;
-                    boolean collection = !id.equals(root);
-                    o.put("key", "request." + id + "." + (collection ? "*." : "") + f.path("name").asText());
-                    o.put("group", collection ? id : "Passo 01 · " + root);
-                    o.put("label", f.path("name").asText());
-                    o.put("collection", collection);
-                    out.add(o);
+
+            for (String identificador : raiz.equals("PropostaRequest")
+                    ? List.of(raiz, "PropostaParcelaRequest", "PropostaCoberturaRequest")
+                    : List.of(raiz)) {
+                for (JsonNode campoCatalogo : fields(identificador)) {
+                    var item = campoCatalogo.deepCopy();
+                    var objetoJson = (com.fasterxml.jackson.databind.node.ObjectNode) item;
+                    boolean colecao = !identificador.equals(raiz);
+                    objetoJson.put("key", "request." + identificador + "." + (colecao ? "*." : "")
+                            + campoCatalogo.path("name").asText());
+                    objetoJson.put("group", colecao ? identificador : "Passo 01 · " + raiz);
+                    objetoJson.put("label", campoCatalogo.path("name").asText());
+                    objetoJson.put("collection", colecao);
+                    saida.add(objetoJson);
                 }
             }
         }
         if (!channel.equals("JSON") || movement.equals("EMISSAO") && !product.equals("ACZurich")) {
-            List<String> directions = movement.equals("EMISSAO") && channel.equals("BATCH") ? List.of("IDA", "VOLTA")
+            List<String> direcoes = movement.equals("EMISSAO") && channel.equals("BATCH") ? List.of("IDA", "VOLTA")
                     : List.of("VOLTA");
-            for (String direction : directions) {
-                String id = layoutFor(product, movement, direction);
-                for (JsonNode r : layout(id).path("registros")) {
-                    for (JsonNode f : r.path("codigo").asText().equals("13") && Record13Layouts.supports(id)
-                            ? Record13Layouts.fields(id)
-                            : r.path("campos")) {
-                        var o = JSON.createObjectNode();
-                        o.put("key",
-                                "batch." + direction + "." + r.path("codigo").asText() + "." + f.path("nome").asText());
-                        o.put("group", (direction.equals("IDA") ? "Passo 01 · " : "Passo 02 / movimento · ") + id
-                                + " · " + r.path("codigo").asText());
-                        o.put("label", f.path("aliases").isEmpty() ? f.path("nome").asText()
-                                : f.path("aliases").get(0).asText());
-                        o.put("type", f.path("tipo").asText());
-                        o.put("maxLength", f.path("fim").asInt() - f.path("inicio").asInt() + 1);
-                        for (String key : List.of("policy", "required", "format", "source")) {
-                            o.set(key, f.path(key));
+            for (String direcao : direcoes) {
+                String identificador = layoutFor(product, movement, direcao);
+                for (JsonNode registroCatalogo : layout(identificador).path("registros")) {
+                    for (JsonNode campoCatalogo : registroCatalogo.path("codigo").asText().equals("13")
+                            && Record13Layouts.supports(identificador)
+                            ? Record13Layouts.obterCampos(identificador)
+                            : registroCatalogo.path("campos")) {
+                        var objetoJson = JSON.createObjectNode();
+                        objetoJson.put("key",
+                                "batch." + direcao + "." + registroCatalogo.path("codigo").asText() + "."
+                                        + campoCatalogo.path("nome").asText());
+                        objetoJson.put("group", (direcao.equals("IDA") ? "Passo 01 · " : "Passo 02 / movimento · ")
+                                + identificador
+                                + " · " + registroCatalogo.path("codigo").asText());
+                        objetoJson.put("label", campoCatalogo.path("aliases").isEmpty()
+                                ? campoCatalogo.path("nome").asText()
+                                : campoCatalogo.path("aliases").get(0).asText());
+                        objetoJson.put("type", campoCatalogo.path("tipo").asText());
+                        objetoJson.put("maxLength", campoCatalogo.path("fim").asInt() - campoCatalogo.path("inicio").asInt() + 1);
+
+                        for (String chave : List.of("policy", "required", "format", "source")) {
+                            objetoJson.set(chave, campoCatalogo.path(chave));
                         }
-                        o.set("allowedValues", f.path("valoresPermitidos"));
-                        out.add(o);
-                        if (product.equals("SA") && direction.equals("VOLTA")) {
-                            String field = Synthetic.normalized(f.path("nome").asText());
-                            if (r.path("codigo").asText().equals("HE") && field.contains("susep")) {
-                                o.put("required", true);
-                                o.put("policy", "DERIVED");
-                                o.put("rule",
+                        objetoJson.set("allowedValues", campoCatalogo.path("valoresPermitidos"));
+                        saida.add(objetoJson);
+                        if (product.equals("SA") && direcao.equals("VOLTA")) {
+                            String campo = Synthetic.normalized(campoCatalogo.path("nome").asText());
+                            if (registroCatalogo.path("codigo").asText().equals("HE") && campo.contains("susep")) {
+                                objetoJson.put("required", true);
+                                objetoJson.put("policy", "DERIVED");
+                                objetoJson.put("rule",
                                         "Parser V4: SUSEP1589 nas posicoes11-20, 10 digitos com zeros a esquerda.");
                             }
-                            if (r.path("codigo").asText().equals("CT") && field.startsWith("codigodotipodecontrato")) {
-                                o.put("required", true);
-                                o.put("policy", "OPERATOR");
-                                o.set("allowedValues", JSON.valueToTree(List.of("01", "02", "03", "05", "06")));
-                                o.put("rule",
+                            if (registroCatalogo.path("codigo").asText().equals("CT")
+                                    && campo.startsWith("codigodotipodecontrato")) {
+                                objetoJson.put("required", true);
+                                objetoJson.put("policy", "OPERATOR");
+                                objetoJson.set("allowedValues", JSON.valueToTree(List.of("01", "02", "03", "05", "06")));
+                                objetoJson.put("rule",
                                         "Contrato DOC SA:01 emissao,02 renovacao,03 endosso,05 cancelamento,06 endosso sem movimento. Dominio distinto do pedido IDA.");
                             }
                         }
-                        if (product.equals("SA") && direction.equals("IDA")
-                                && List.of("06", "15").contains(r.path("codigo").asText())
-                                && f.path("nome").asText().equals("codigoFormaPagamento")) {
-                            o.put("required", true);
-                            o.put("maxLength", 2);
-                            o.put("policy", "OPERATOR");
-                            o.set("allowedValues", JSON.valueToTree(List.of("02", "05", "06")));
-                            o.put("rule",
+                        if (product.equals("SA") && direcao.equals("IDA")
+                                && List.of("06", "15").contains(registroCatalogo.path("codigo").asText())
+                                && campoCatalogo.path("nome").asText().equals("codigoFormaPagamento")) {
+                            objetoJson.put("required", true);
+                            objetoJson.put("maxLength", 2);
+                            objetoJson.put("policy", "OPERATOR");
+                            objetoJson.set("allowedValues", JSON.valueToTree(List.of("02", "05", "06")));
+                            objetoJson.put("rule",
                                     "SA batch:02 debito,05 boleto,06 financiamento. Depara Santander->MCS:2/5/20. Proposta e parcelas devem concordar; default05.");
                         }
-                        if (product.equals("SA") && direction.equals("IDA") && r.path("codigo").asText().equals("05")
-                                && f.path("nome").asText().equals("codigoCanalVenda")) {
-                            o.put("required", true);
-                            o.put("maxLength", 3);
-                            o.put("policy", "OPERATOR");
-                            for (JsonNode contractField : fields("PropostaRequest")) {
-                                if (contractField.path("name").asText().equals("CodigoCanalVenda05")) {
-                                    o.set("allowedValues", contractField.path("allowedValues"));
+                        if (product.equals("SA") && direcao.equals("IDA")
+                                && registroCatalogo.path("codigo").asText().equals("05")
+                                && campoCatalogo.path("nome").asText().equals("codigoCanalVenda")) {
+                            objetoJson.put("required", true);
+                            objetoJson.put("maxLength", 3);
+                            objetoJson.put("policy", "OPERATOR");
+
+                            for (JsonNode campoContrato : fields("PropostaRequest")) {
+                                if (campoContrato.path("name").asText().equals("CodigoCanalVenda05")) {
+                                    objetoJson.set("allowedValues", campoContrato.path("allowedValues"));
                                 }
                             }
-                            o.put("rule",
+                            objetoJson.put("rule",
                                     "Canal com 3 digitos do dominio CanalDeVenda; SP_SPD_GravaProposta exige cadastro por Sistema. Default SA financiado:936 (SITE). Cadastro SQL depende do ambiente.");
                         }
                     }
@@ -203,36 +218,39 @@ public final class Catalog {
             }
         }
         if (channel.equals("XML") && movement.equals("EMISSAO")) {
-            for (JsonNode f : xmlFields()) {
-                if (!f.path("name").asText().matches(".*\\d{2}$")) {
+            for (JsonNode campoCatalogo : xmlFields()) {
+                if (!campoCatalogo.path("name").asText().matches(".*\\d{2}$")) {
                     continue;
                 }
-                var o = f.deepCopy();
-                var obj = (com.fasterxml.jackson.databind.node.ObjectNode) o;
-                obj.put("key", "xml." + f.path("name").asText());
-                obj.put("group", "Passo 01 · XML SA");
-                obj.put("label", f.path("name").asText());
-                obj.put("type", "String");
-                out.add(obj);
+
+                var noJson = campoCatalogo.deepCopy();
+                var objeto = (com.fasterxml.jackson.databind.node.ObjectNode) noJson;
+                objeto.put("key", "xml." + campoCatalogo.path("name").asText());
+                objeto.put("group", "Passo 01 · XML SA");
+                objeto.put("label", campoCatalogo.path("name").asText());
+                objeto.put("type", "String");
+                saida.add(objeto);
             }
         }
-        return out;
+
+        return saida;
     }
 
-    private boolean has(JsonNode array, String value) {
-        for (JsonNode n : array) {
-            if (n.asText().equals(value)) {
+    private boolean contemValor(JsonNode vetor, String valor) {
+        for (JsonNode noJson : vetor) {
+            if (noJson.asText().equals(valor)) {
                 return true;
             }
         }
+
         return false;
     }
 
     public String hash() {
         try {
-            return Synthetic.hash(JSON.writeValueAsBytes(inventory));
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+            return Synthetic.hash(JSON.writeValueAsBytes(inventarioDoCatalogo));
+        } catch (IOException excecao) {
+            throw new IllegalStateException(excecao);
         }
     }
 }

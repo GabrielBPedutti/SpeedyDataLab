@@ -1,12 +1,12 @@
 package br.com.speedyofficer.datalab.identity;
 
-/** Test access to the VIN check digit without widening the production API. */
+/** Dá aos testes acesso ao cálculo interno do dígito verificador do chassi. */
 public final class VinChecks {
 
     private VinChecks() {
     }
 
     public static char checkDigit(String vin) {
-        return VehicleIdentifiers.checkDigit(vin);
+        return VehicleIdentifiers.calcularDigitoVerificador(vin);
     }
 }

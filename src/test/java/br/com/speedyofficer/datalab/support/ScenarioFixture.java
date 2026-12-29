@@ -7,6 +7,7 @@ import br.com.speedyofficer.datalab.catalog.Catalog;
 import br.com.speedyofficer.datalab.generation.Generator;
 import static br.com.speedyofficer.datalab.model.Model.*;
 
+/** Cenários sintéticos com seed e data fixas para reproduzir os testes. */
 public class ScenarioFixture {
 
     protected final Catalog catalog = new Catalog();

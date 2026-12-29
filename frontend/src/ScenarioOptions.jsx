@@ -1,38 +1,261 @@
 import React from 'react';
-import FieldLabel from './FieldLabel';
-import {movementSections,paymentChoices,paymentLabels} from './scenarioChoices';
-function Field({label,value,onChange,type='text',...rest}){return <FieldLabel label={label}><input type={type} value={value??''} onChange={e=>onChange(e.target.value)} {...rest}/></FieldLabel>}
-function Money({label,value,onChange}){return <Field label={label} type="number" min="0" step="0.01" placeholder="Automático" value={value===undefined?'':Number(value)/100} onChange={v=>onChange(v===''?undefined:Math.round(Number(v)*100))}/>}
-export default function ScenarioOptions({movement,options,option,fields,personTypes=[],grouped=false}){
- const sections=movementSections(movement),payments=paymentChoices(fields);
- const insured=<>
- {sections.insured&&<FieldLabel label="Segurado"><select aria-label="Segurado" value={options.personType||''} onChange={e=>option('personType',e.target.value)}><option value="">{movement==='RENOVACAO'?'Apólice anterior':'Pessoa física (automático)'}</option>{personTypes.map(code=><option key={code} value={code}>{{'1':'Pessoa física','2':'Pessoa jurídica'}[code]||code}</option>)}</select></FieldLabel>}
- {sections.insured&&<Field label="Documento" value={options.document} onChange={v=>option('document',v)} placeholder="CPF / CNPJ automático"/>}
- </>,payment=<>
- {sections.money&&<Money label="Prêmio líquido (R$)" value={options.premiumCents} onChange={v=>option('premiumCents',v)}/>}
- {sections.money&&<Field label="Parcelas" type="number" min="1" max="12" placeholder="Automático" value={options.installments} onChange={v=>option('installments',v===''?undefined:Number(v))}/>}
- {sections.money&&payments.length>0&&<FieldLabel label="Pagamento"><select aria-label="Pagamento" value={options.paymentCode||''} onChange={e=>option('paymentCode',e.target.value)}><option value="">Automático / anterior</option>{payments.map(code=><option key={code} value={code}>{paymentLabels[code]||code}</option>)}</select></FieldLabel>}
- {sections.parcel&&<Field label="Número da parcela" type="number" min="1" placeholder="Automático" value={options.parcelNumber} onChange={v=>option('parcelNumber',v)}/>}
- </>,proposal=<>{sections.effect&&<Field label="Data de efeito" type="date" value={options.effectDate} onChange={v=>option('effectDate',v)}/>}</>,broker=<>
- {sections.commission&&<Field label="Comissão (%)" type="number" min="0" max="100" step="0.01" placeholder="Automática" value={options.commissionBasisPoints===undefined?'':options.commissionBasisPoints/100} onChange={v=>option('commissionBasisPoints',v===''?undefined:Math.round(Number(v)*100))}/>}
- </>;
- function group(label,content){return <details className="business-fields" data-subject={label} key={label}><summary>{label}</summary><div className="form-grid">{content}</div></details>}
- return <>
- {grouped?<>{sections.insured&&group('Segurado',insured)}{(sections.money||sections.parcel)&&group('Pagamento',payment)}{sections.effect&&group('Proposta',proposal)}{sections.commission&&group('Corretor',broker)}</>:<div className="form-grid scenario-basics">{insured}{payment}{proposal}{broker}</div>}
- {sections.vehicle&&<details className="business-fields" data-subject="Veículo"><summary>{movement==='ENDOSSO'?'Alterar veículo':'Veículo'}</summary><div className="form-grid">
- <Field label="Código FIPE" value={options.fipe} onChange={v=>option('fipe',v)} placeholder="Automático"/>
- <Field label="Ano do modelo" type="number" value={options.modelYear} onChange={v=>option('modelYear',v)} placeholder="Automático"/>
- <Field label="Placa" value={options.plate} onChange={v=>option('plate',v)} placeholder="Automática"/>
- <Field label="Chassi" maxLength={17} value={options.chassis} onChange={v=>option('chassis',v)} placeholder="Automático"/>
- <Field label="CEP de risco" maxLength={8} value={options.postalCode} onChange={v=>option('postalCode',v)} placeholder="Automático"/>
- </div></details>}
- {sections.insurance&&<details className="business-fields" data-subject="Coberturas"><summary>{movement==='ENDOSSO'?'Alterar limites de cobertura':'Limites de cobertura'}</summary><div className="form-grid">
- <Money label="Danos materiais (R$)" value={options.materialLimitCents} onChange={v=>option('materialLimitCents',v)}/>
- <Money label="Danos corporais (R$)" value={options.bodilyLimitCents} onChange={v=>option('bodilyLimitCents',v)}/>
- </div></details>}
- {sections.dates&&<details className="business-fields" data-subject="Proposta"><summary>Vigência</summary><div className="form-grid">
- <Field label="Início da vigência" type="date" value={options.startDate} onChange={v=>option('startDate',v)}/>
- <Field label="Fim da vigência" type="date" value={options.endDate} onChange={v=>option('endDate',v)}/>
- </div></details>}
- </>;
+import RotuloDoCampo from './FieldLabel';
+import {
+    movementSections as secoesDoMovimento,
+    paymentChoices as opcoesDePagamento,
+    paymentLabels as rotulosDePagamento
+} from './scenarioChoices';
+
+function Campo({ label: rotulo, value: valor, onChange: aoAlterar, type: tipo = 'text', ...restante }) {
+    return (
+        <RotuloDoCampo label={rotulo}>
+            <input type={tipo} value={valor ?? ''} onChange={evento => aoAlterar(evento.target.value)} {...restante} />
+        </RotuloDoCampo>
+    );
+}
+
+function ValorMonetario({ label: rotulo, value: valor, onChange: aoAlterar }) {
+    return (
+        <Campo
+            label={rotulo}
+            type="number"
+            min="0"
+            step="0.01"
+            placeholder="Automático"
+            value={valor === undefined ? '' : Number(valor) / 100}
+            onChange={novoValor => aoAlterar(novoValor === '' ? undefined : Math.round(Number(novoValor) * 100))}
+        />
+    );
+}
+
+export default function OpcoesDoCenario({
+    movement: movimento,
+    options: opcoes,
+    option: alterarOpcao,
+    fields: campos,
+    personTypes: tiposDePessoa = [],
+    grouped: agrupados = false
+}) {
+    const secoes = secoesDoMovimento(movimento);
+    const pagamentos = opcoesDePagamento(campos);
+    const segurado = (
+        <>
+            {secoes.insured && (
+                <RotuloDoCampo label="Segurado">
+                    <select
+                        aria-label="Segurado"
+                        value={opcoes.personType || ''}
+                        onChange={evento => alterarOpcao('personType', evento.target.value)}
+                    >
+                        <option value="">
+                            {movimento === 'RENOVACAO' ? 'Apólice anterior' : 'Pessoa física (automático)'}
+                        </option>
+                        {tiposDePessoa.map(codigo => (
+                            <option key={codigo} value={codigo}>
+                                {{ 1: 'Pessoa física', 2: 'Pessoa jurídica' }[codigo] || codigo}
+                            </option>
+                        ))}
+                    </select>
+                </RotuloDoCampo>
+            )}
+            {secoes.insured && (
+                <Campo
+                    label="Documento"
+                    value={opcoes.document}
+                    onChange={novoValor => alterarOpcao('document', novoValor)}
+                    placeholder="CPF / CNPJ automático"
+                />
+            )}
+        </>
+    );
+    const pagamento = (
+        <>
+            {secoes.money && (
+                <ValorMonetario
+                    label="Prêmio líquido (R$)"
+                    value={opcoes.premiumCents}
+                    onChange={novoValor => alterarOpcao('premiumCents', novoValor)}
+                />
+            )}
+            {secoes.money && (
+                <Campo
+                    label="Parcelas"
+                    type="number"
+                    min="1"
+                    max="12"
+                    placeholder="Automático"
+                    value={opcoes.installments}
+                    onChange={novoValor =>
+                        alterarOpcao('installments', novoValor === '' ? undefined : Number(novoValor))
+                    }
+                />
+            )}
+            {secoes.money && pagamentos.length > 0 && (
+                <RotuloDoCampo label="Pagamento">
+                    <select
+                        aria-label="Pagamento"
+                        value={opcoes.paymentCode || ''}
+                        onChange={evento => alterarOpcao('paymentCode', evento.target.value)}
+                    >
+                        <option value="">Automático / anterior</option>
+                        {pagamentos.map(codigo => (
+                            <option key={codigo} value={codigo}>
+                                {rotulosDePagamento[codigo] || codigo}
+                            </option>
+                        ))}
+                    </select>
+                </RotuloDoCampo>
+            )}
+            {secoes.parcel && (
+                <Campo
+                    label="Número da parcela"
+                    type="number"
+                    min="1"
+                    placeholder="Automático"
+                    value={opcoes.parcelNumber}
+                    onChange={novoValor => alterarOpcao('parcelNumber', novoValor)}
+                />
+            )}
+        </>
+    );
+    const proposta = (
+        <>
+            {secoes.effect && (
+                <Campo
+                    label="Data de efeito"
+                    type="date"
+                    value={opcoes.effectDate}
+                    onChange={novoValor => alterarOpcao('effectDate', novoValor)}
+                />
+            )}
+        </>
+    );
+    const corretor = (
+        <>
+            {secoes.commission && (
+                <Campo
+                    label="Comissão (%)"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    placeholder="Automática"
+                    value={opcoes.commissionBasisPoints === undefined ? '' : opcoes.commissionBasisPoints / 100}
+                    onChange={novoValor =>
+                        alterarOpcao(
+                            'commissionBasisPoints',
+                            novoValor === '' ? undefined : Math.round(Number(novoValor) * 100)
+                        )
+                    }
+                />
+            )}
+        </>
+    );
+
+    function grupo(rotulo, conteudo) {
+        return (
+            <details className="business-fields" data-subject={rotulo} key={rotulo}>
+                <summary>{rotulo}</summary>
+                <div className="form-grid">{conteudo}</div>
+            </details>
+        );
+    }
+
+    return (
+        <>
+            {agrupados ? (
+                <>
+                    {secoes.insured && grupo('Segurado', segurado)}
+                    {(secoes.money || secoes.parcel) && grupo('Pagamento', pagamento)}
+                    {secoes.effect && grupo('Proposta', proposta)}
+                    {secoes.commission && grupo('Corretor', corretor)}
+                </>
+            ) : (
+                <div className="form-grid scenario-basics">
+                    {segurado}
+                    {pagamento}
+                    {proposta}
+                    {corretor}
+                </div>
+            )}
+            {secoes.vehicle && (
+                <details className="business-fields" data-subject="Veículo">
+                    <summary>{movimento === 'ENDOSSO' ? 'Alterar veículo' : 'Veículo'}</summary>
+                    <div className="form-grid">
+                        <Campo
+                            label="Código FIPE"
+                            value={opcoes.fipe}
+                            onChange={novoValor => alterarOpcao('fipe', novoValor)}
+                            placeholder="Automático"
+                        />
+                        <Campo
+                            label="Ano do modelo"
+                            type="number"
+                            value={opcoes.modelYear}
+                            onChange={novoValor => alterarOpcao('modelYear', novoValor)}
+                            placeholder="Automático"
+                        />
+                        <Campo
+                            label="Placa"
+                            value={opcoes.plate}
+                            onChange={novoValor => alterarOpcao('plate', novoValor)}
+                            placeholder="Automática"
+                        />
+                        <Campo
+                            label="Chassi"
+                            maxLength={17}
+                            value={opcoes.chassis}
+                            onChange={novoValor => alterarOpcao('chassis', novoValor)}
+                            placeholder="Automático"
+                        />
+                        <Campo
+                            label="CEP de risco"
+                            maxLength={8}
+                            value={opcoes.postalCode}
+                            onChange={novoValor => alterarOpcao('postalCode', novoValor)}
+                            placeholder="Automático"
+                        />
+                    </div>
+                </details>
+            )}
+            {secoes.insurance && (
+                <details className="business-fields" data-subject="Coberturas">
+                    <summary>
+                        {movimento === 'ENDOSSO' ? 'Alterar limites de cobertura' : 'Limites de cobertura'}
+                    </summary>
+                    <div className="form-grid">
+                        <ValorMonetario
+                            label="Danos materiais (R$)"
+                            value={opcoes.materialLimitCents}
+                            onChange={novoValor => alterarOpcao('materialLimitCents', novoValor)}
+                        />
+                        <ValorMonetario
+                            label="Danos corporais (R$)"
+                            value={opcoes.bodilyLimitCents}
+                            onChange={novoValor => alterarOpcao('bodilyLimitCents', novoValor)}
+                        />
+                    </div>
+                </details>
+            )}
+            {secoes.dates && (
+                <details className="business-fields" data-subject="Proposta">
+                    <summary>Vigência</summary>
+                    <div className="form-grid">
+                        <Campo
+                            label="Início da vigência"
+                            type="date"
+                            value={opcoes.startDate}
+                            onChange={novoValor => alterarOpcao('startDate', novoValor)}
+                        />
+                        <Campo
+                            label="Fim da vigência"
+                            type="date"
+                            value={opcoes.endDate}
+                            onChange={novoValor => alterarOpcao('endDate', novoValor)}
+                        />
+                    </div>
+                </details>
+            )}
+        </>
+    );
 }

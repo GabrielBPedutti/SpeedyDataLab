@@ -23,53 +23,60 @@ public final class ScenarioArchive {
     public record Result(List<Entry> entries, boolean manifest) {
     }
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    public ScenarioArchive(Catalog catalog) {
-        this.catalog = catalog;
+    public ScenarioArchive(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
     public Result inspect(Request request) {
-        var inventory = new ZipSanitizer(catalog).inspect(new ZipSanitizer.InspectRequest(request.zipBase64()));
-        var entries = new ArrayList<Entry>();
-        var groups = new LinkedHashMap<String, String>();
-        for (var e : inventory.entries()) {
-            if (e.format().equals("XML")
-                    && e.path().toLowerCase(Locale.ROOT).matches(".*(?:^|[/\\\\])ac_idacorretora\\.xml$")
-                    && ScenarioNames.ordinal(e.path()) != null) {
-                String path = e.path().replace('\\', '/');
-                int marker = path.toLowerCase(Locale.ROOT).indexOf("ac_xml");
-                String prefix = marker < 0 ? path.substring(0, Math.max(0, path.lastIndexOf('/') + 1))
-                        : path.substring(0, marker);
-                groups.computeIfAbsent(prefix, k -> "cenario-" + (groups.size() + 1));
+        var inventario = new ZipSanitizer(catalogoDeContratos).inspect(new ZipSanitizer.InspectRequest(request.zipBase64()));
+        var entradas = new ArrayList<Entry>();
+        var grupos = new LinkedHashMap<String, String>();
+
+        for (var entrada : inventario.entries()) {
+            if (entrada.format().equals("XML")
+                    && entrada.path().toLowerCase(Locale.ROOT).matches(".*(?:^|[/\\\\])ac_idacorretora\\.xml$")
+                    && ScenarioNames.obterOrdemNoNome(entrada.path()) != null) {
+                String caminho = entrada.path().replace('\\', '/');
+                int marcador = caminho.toLowerCase(Locale.ROOT).indexOf("ac_xml");
+                String prefixo = marcador < 0 ? caminho.substring(0, Math.max(0, caminho.lastIndexOf('/') + 1))
+                        : caminho.substring(0, marcador);
+                grupos.computeIfAbsent(prefixo, chave -> "cenario-" + (grupos.size() + 1));
             }
         }
-        for (var e : inventory.entries()) {
-            Integer step = null;
+
+        for (var entrada : inventario.entries()) {
+            Integer passo = null;
             try {
-                step = ScenarioNames.ordinal(e.path());
-            } catch (IllegalArgumentException ignored) {
+                passo = ScenarioNames.obterOrdemNoNome(entrada.path());
+            } catch (IllegalArgumentException ignorado) {
             }
-            String n = e.path().toLowerCase(Locale.ROOT);
-            boolean primary = step != null && (e.format().equals("BATCH") && n.contains("hdi2std_doc")
-                    || e.format().equals("XML") && n.replace('\\', '/').endsWith("/ac_idacorretora.xml"));
-            boolean supported = e.format().equals("EMPTY") || e.encoding() != null
-                    && Set.of("XML", "JSON", "BATCH", "TEXT").contains(e.format()) && (e.format().equals("XML")
-                            || e.contract() != null || e.layout() != null || !e.candidates().isEmpty());
-            String reason = primary ? "Movimento"
-                    : supported ? "Arquivo com contrato de sanitizacao"
-                            : n.endsWith(".zip") ? "ZIP interno" : "Sem contrato de sanitizacao";
-            String path = e.path().replace('\\', '/');
-            String group = groups.keySet()
+
+            String caminhoMinusculo = entrada.path().toLowerCase(Locale.ROOT);
+            boolean principal = passo != null && (entrada.format().equals("BATCH") && caminhoMinusculo
+                    .contains("hdi2std_doc")
+                    || entrada.format().equals("XML") && caminhoMinusculo.replace('\\',
+                        '/').endsWith("/ac_idacorretora.xml"));
+            boolean suportado = entrada.format().equals("EMPTY") || entrada.encoding() != null
+                    && Set.of("XML", "JSON", "BATCH", "TEXT").contains(entrada.format()) && (entrada.format().equals("XML")
+                            || entrada.contract() != null || entrada.layout() != null || !entrada.candidates().isEmpty());
+            String motivo = principal ? "Movimento"
+                    : suportado ? "Arquivo com contrato de sanitizacao"
+                            : caminhoMinusculo.endsWith(".zip") ? "ZIP interno" : "Sem contrato de sanitizacao";
+            String caminho = entrada.path().replace('\\', '/');
+            String grupo = grupos.keySet()
                     .stream()
-                    .filter(path::startsWith)
+                    .filter(caminho::startsWith)
                     .max(Comparator.comparingInt(String::length))
-                    .map(groups::get)
+                    .map(grupos::get)
                     .orElse(null);
-            entries.add(new Entry(e.index(), e.path(), step, e.format(), e.size(), primary || supported, reason, group,
-                    e.encoding(), e.contract(), e.layout(), e.candidates()));
+            entradas.add(new Entry(entrada.index(), entrada.path(), passo, entrada.format(), entrada.size(),
+                    principal || suportado, motivo, grupo,
+                    entrada.encoding(), entrada.contract(), entrada.layout(), entrada.candidates()));
         }
-        return new Result(List.copyOf(entries),
-                inventory.entries().stream().anyMatch(e -> e.path().equals("manifest.json")));
+
+        return new Result(List.copyOf(entradas),
+                inventario.entries().stream().anyMatch(entrada -> entrada.path().equals("manifest.json")));
     }
 }

@@ -5,7 +5,7 @@ final class ScenarioErrors {
     private ScenarioErrors() {
     }
 
-    static IllegalArgumentException error(String message) {
-        return new IllegalArgumentException(message + ". Cenario nao carregado.");
+    static IllegalArgumentException erroDeValidacao(String mensagem) {
+        return new IllegalArgumentException(mensagem + ". Cenario nao carregado.");
     }
 }

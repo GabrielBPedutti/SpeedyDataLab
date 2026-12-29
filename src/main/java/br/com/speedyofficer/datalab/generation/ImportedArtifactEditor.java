@@ -30,252 +30,284 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
-import static br.com.speedyofficer.datalab.generation.ImportedValues.error;
+import static br.com.speedyofficer.datalab.generation.ImportedValues.erroDeValidacao;
 import static br.com.speedyofficer.datalab.generation.ImportedValues.map;
-import static br.com.speedyofficer.datalab.generation.ImportedValues.normal;
-import static br.com.speedyofficer.datalab.generation.ImportedValues.text;
-import static br.com.speedyofficer.datalab.generation.ImportedValues.union;
+import static br.com.speedyofficer.datalab.generation.ImportedValues.normalizarValorImportado;
+import static br.com.speedyofficer.datalab.generation.ImportedValues.obterTexto;
+import static br.com.speedyofficer.datalab.generation.ImportedValues.unirChaves;
 import static br.com.speedyofficer.datalab.model.Model.MovementSpec;
 
 /** Validates and applies edits to the original XML, JSON and positional data. */
 final class ImportedArtifactEditor {
 
-    private final Catalog catalog;
+    private final Catalog catalogoDeContratos;
 
-    ImportedArtifactEditor(Catalog catalog) {
-        this.catalog = catalog;
+    ImportedArtifactEditor(Catalog catalogo) {
+        this.catalogoDeContratos = catalogo;
     }
 
-    byte[] edit(byte[] bytes, Charset charset, String format, Map<String, Object> template, Map<String, Object> options,
-            Map<String, Object> baseline, Set<String> changed, Set<String> handled) {
+    byte[] editarArtefato(byte[] bytes, Charset codificacao, String formato, Map<String, Object> modelo, Map<String,
+            Object> opcoes,
+            Map<String, Object> referencia, Set<String> alterado, Set<String> tratados) {
         try {
-            options = new LinkedHashMap<>(options);
-            String source = charset.newDecoder()
+            opcoes = new LinkedHashMap<>(opcoes);
+            String origem = codificacao.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(bytes))
                     .toString();
-            String result = switch (format) {
-                case "XML" -> xml(source, options, baseline, changed, handled);
-                case "JSON" -> json(source, options, baseline, changed, handled);
-                case "BATCH" -> batch(source, text(template, "layout"), options, baseline, changed, handled);
-                default -> throw error("Formato importado sem edicao");
+            String resultado = switch (formato) {
+                case "XML" -> editarXml(origem, opcoes, referencia, alterado, tratados);
+                case "JSON" -> editarJson(origem, opcoes, referencia, alterado, tratados);
+                case "BATCH" -> editarBatch(origem, obterTexto(modelo, "layout"), opcoes, referencia, alterado, tratados);
+                default -> throw erroDeValidacao("Formato importado sem edicao");
             };
-            ByteBuffer encoded = charset.newEncoder()
+            ByteBuffer codificado = codificacao.newEncoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .encode(CharBuffer.wrap(result));
-            byte[] out = new byte[encoded.remaining()];
-            encoded.get(out);
-            return out;
-        } catch (IllegalArgumentException e) {
-            throw e;
-        } catch (Exception e) {
-            throw error("Nao foi possivel editar os intervalos da massa importada");
+                    .encode(CharBuffer.wrap(resultado));
+            byte[] bytesDeSaida = new byte[codificado.remaining()];
+            codificado.get(bytesDeSaida);
+            return bytesDeSaida;
+        } catch (IllegalArgumentException excecao) {
+            throw excecao;
+        } catch (Exception excecao) {
+            throw erroDeValidacao("Nao foi possivel editar os intervalos da massa importada");
         }
     }
 
-    private String xml(String original, Map<String, Object> options, Map<String, Object> baseline, Set<String> changed,
-            Set<String> handled) throws Exception {
-        Document document = ExportContracts.parse(original.startsWith("\uFEFF") ? original.substring(1) : original);
-        NodeList entries = document.getElementsByTagNameNS("*", "xmlEntrada");
-        if (!"xmlEntrada".equals(document.getDocumentElement().getLocalName()) && entries.getLength() == 1) {
-            Element entry = (Element) entries.item(0);
-            if (entry.getFirstChild() instanceof Element) {
-                throw error("XML composto sem mapeamento de edicao");
+    private String editarXml(String original, Map<String, Object> opcoes, Map<String, Object> referencia,
+            Set<String> alterado,
+            Set<String> tratados) throws Exception {
+        Document documento = ExportContracts.parse(original.startsWith("\uFEFF") ? original.substring(1) : original);
+        NodeList entradas = documento.getElementsByTagNameNS("*", "xmlEntrada");
+        if (!"xmlEntrada".equals(documento.getDocumentElement().getLocalName()) && entradas.getLength() == 1) {
+            Element entrada = (Element) entradas.item(0);
+            if (entrada.getFirstChild() instanceof Element) {
+                throw erroDeValidacao("XML composto sem mapeamento de edicao");
             }
-            String inner = xml(entry.getTextContent(), options, baseline, changed, handled);
-            return soapLeaf(original, entry.getTextContent(), inner);
+
+            String interno = editarXml(entrada.getTextContent(), opcoes, referencia, alterado, tratados);
+            return editarFolhaSoap(original, entrada.getTextContent(), interno);
         }
-        String source = brokerXml(original, map(options.get("__coBrokerEdits")));
-        document = ExportContracts.parse(source.startsWith("\uFEFF") ? source.substring(1) : source);
-        if (changed.contains("installments")) {
-            var rows = Pattern.compile("(?s)<registro15Parcelas(?:\\s[^>]*)?>.*?</registro15Parcelas>").matcher(source);
-            var matches = new ArrayList<String>();
-            int start = -1, end = -1;
-            while (rows.find()) {
-                if (start < 0) {
-                    start = rows.start();
+
+        String origem = editarCorretoraNoXml(original, map(opcoes.get("__coBrokerEdits")));
+        documento = ExportContracts.parse(origem.startsWith("\uFEFF") ? origem.substring(1) : origem);
+        if (alterado.contains("installments")) {
+            var linhas = Pattern.compile("(?s)<registro15Parcelas(?:\\s[^>]*)?>.*?</registro15Parcelas>").matcher(origem);
+            var correspondencias = new ArrayList<String>();
+            int inicio = -1, fim = -1;
+
+            while (linhas.find()) {
+                if (inicio < 0) {
+                    inicio = linhas.start();
                 }
-                end = rows.end();
-                matches.add(rows.group());
+                fim = linhas.end();
+                correspondencias.add(linhas.group());
             }
-            if (matches.isEmpty()) {
-                throw error("Parcelas XML sem estrutura revisada");
+            if (correspondencias.isEmpty()) {
+                throw erroDeValidacao("Parcelas XML sem estrutura revisada");
             }
-            int count = integer(options, "installments");
-            String separator = source.substring(start, end).contains("\r\n") ? "\r\n" : "";
-            var rebuilt = new ArrayList<String>();
-            for (int i = 0; i < count; i++) {
-                rebuilt.add(editXmlRow(matches.get(Math.min(i, matches.size() - 1)), options, i + 1));
+
+            int quantidade = lerInteiro(opcoes, "installments");
+            String separador = origem.substring(inicio, fim).contains("\r\n") ? "\r\n" : "";
+            var reconstruido = new ArrayList<String>();
+
+            for (int indice = 0; indice < quantidade; indice++) {
+                reconstruido.add(editarRegistroXml(correspondencias.get(Math.min(indice,
+                        correspondencias.size() - 1)), opcoes, indice + 1));
             }
-            source = LiteralPatcher.apply(source,
-                    List.of(new LiteralPatcher.Patch(start, end, String.join(separator, rebuilt))));
-            document = ExportContracts.parse(source.startsWith("\uFEFF") ? source.substring(1) : source);
+            origem = LiteralPatcher.apply(origem,
+                    List.of(new LiteralPatcher.Patch(inicio, fim, String.join(separador, reconstruido))));
+            documento = ExportContracts.parse(origem.startsWith("\uFEFF") ? origem.substring(1) : origem);
         }
-        NodeList nodes = document.getElementsByTagName("*");
-        var weights = new ArrayList<Long>();
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Element e = (Element) nodes.item(i);
-            String name = normalized(e.getLocalName() == null ? e.getTagName() : e.getLocalName());
-            if (ancestor(e, "registro50Cobertura") && coveragePremium(name)) {
-                weights.add(Long.parseLong(e.getTextContent()));
+
+        NodeList nos = documento.getElementsByTagName("*");
+        var pesos = new ArrayList<Long>();
+
+        for (int indice = 0; indice < nos.getLength(); indice++) {
+            Element elemento = (Element) nos.item(indice);
+            String nome = normalizar(elemento.getLocalName() == null ? elemento.getTagName() : elemento.getLocalName());
+            if (temAncestral(elemento, "registro50Cobertura") && correspondeAoPremioDaCobertura(nome)) {
+                pesos.add(Long.parseLong(elemento.getTextContent()));
             }
         }
-        prepareCoverage(options, changed, weights);
-        int installment = 0;
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Element element = (Element) nodes.item(i);
-            if (element.getFirstChild() instanceof Element) {
+        prepararCoberturas(opcoes, alterado, pesos);
+        int parcela = 0;
+
+        for (int indice = 0; indice < nos.getLength(); indice++) {
+            Element elementoDoEnvelope = (Element) nos.item(indice);
+            if (elementoDoEnvelope.getFirstChild() instanceof Element) {
                 continue;
             }
-            String name = normalized(element.getLocalName() == null ? element.getTagName() : element.getLocalName());
-            boolean parcel = ancestor(element, "registro15Parcelas"),
-                    coverage = ancestor(element, "registro50Cobertura");
-            if (name.equals("numeroparcelaproposta")) {
-                installment++;
+
+            String nome = normalizar(elementoDoEnvelope.getLocalName() == null ? elementoDoEnvelope.getTagName()
+                    : elementoDoEnvelope.getLocalName());
+            boolean emParcela = temAncestral(elementoDoEnvelope, "registro15Parcelas"),
+                    cobertura = temAncestral(elementoDoEnvelope, "registro50Cobertura");
+            if (nome.equals("numeroparcelaproposta")) {
+                parcela++;
             }
-            String value = replacement(name, element.getTextContent(), options, baseline, changed, parcel, coverage,
-                    Math.max(1, installment), handled);
-            if (value != null) {
-                element.setTextContent(value);
+
+            String valor = resolverSubstituicao(nome, elementoDoEnvelope.getTextContent(), opcoes, referencia,
+                    alterado, emParcela, cobertura,
+                    Math.max(1, parcela), tratados);
+            if (valor != null) {
+                elementoDoEnvelope.setTextContent(valor);
             }
         }
-        return LiteralPatcher.xml(source, document);
+
+        return LiteralPatcher.xml(origem, documento);
     }
 
-    Map<String, Object> changedBrokerOverrides(MovementSpec item) {
+    Map<String, Object> obterAlteracoesDeCorretagem(MovementSpec item) {
         if (!item.options().containsKey("__sourceOverrides")) {
             return Map.of();
         }
-        var before = normalizedMap(map(item.options().get("__sourceOverrides")));
-        var after = normalizedMap(item.overrides());
-        var edits = new LinkedHashMap<String, Object>();
-        for (String key : union(before.keySet(), after.keySet())) {
-            if (!Objects.equals(before.get(key), after.get(key))) {
-                if (!CoBrokerFields.key(key)) {
-                    throw error("Edicao avancada da massa importada ainda sem mapeamento literal");
+
+        var antes = normalizarChaves(map(item.options().get("__sourceOverrides")));
+        var depois = normalizarChaves(item.overrides());
+        var edicoes = new LinkedHashMap<String, Object>();
+
+        for (String chave : unirChaves(antes.keySet(), depois.keySet())) {
+            if (!Objects.equals(antes.get(chave), depois.get(chave))) {
+                if (!CoBrokerFields.key(chave)) {
+                    throw erroDeValidacao("Edicao avancada da massa importada ainda sem mapeamento literal");
                 }
-                String value = after.containsKey(key) ? String.valueOf(after.get(key)) : "";
-                if (!value.isEmpty() && key.startsWith("xml.percentual") && !value.matches("[0-9]+")) {
-                    throw error("Percentual de co-corretor exige valor na escala do XML: " + key);
+
+                String valor = depois.containsKey(chave) ? String.valueOf(depois.get(chave)) : "";
+                if (!valor.isEmpty() && chave.startsWith("xml.percentual") && !valor.matches("[0-9]+")) {
+                    throw erroDeValidacao("Percentual de co-corretor exige valor na escala do XML: " + chave);
                 }
-                edits.put(key.substring(4), value);
+                edicoes.put(chave.substring(4), valor);
             }
         }
-        return edits;
+
+        return edicoes;
     }
 
-    private String brokerXml(String source, Map<String, Object> edits) throws Exception {
-        for (var edit : edits.entrySet()) {
-            String name = edit.getKey(), value = edit.getValue().toString();
-            Document doc = ExportContracts.parse(source.startsWith("\uFEFF") ? source.substring(1) : source);
-            NodeList nodes = doc.getElementsByTagNameNS("*", name);
-            if (nodes.getLength() > 1) {
-                throw error("Campo XML de corretor duplicado");
+    private String editarCorretoraNoXml(String origem, Map<String, Object> edicoes) throws Exception {
+        for (var edicao : edicoes.entrySet()) {
+            String nome = edicao.getKey(), valor = edicao.getValue().toString();
+            Document documento = ExportContracts.parse(origem.startsWith("\uFEFF") ? origem.substring(1) : origem);
+            NodeList nos = documento.getElementsByTagNameNS("*", nome);
+            if (nos.getLength() > 1) {
+                throw erroDeValidacao("Campo XML de corretor duplicado");
             }
-            var field = Pattern.compile("(?s)<(" + Pattern.quote(name) + ")(?:\\s[^>]*)?(?:/\\s*>|>.*?</\\1\\s*>)")
-                    .matcher(source);
-            String escaped = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-            String tag = "<" + name + ">" + escaped + "</" + name + ">";
-            if (nodes.getLength() == 1) {
-                if (!ancestor((Element) nodes.item(0), "registro28CoCorretorAssemelhado") || !field.find()) {
-                    throw error("Campo de corretor fora do registro28");
+
+            var campo = Pattern.compile("(?s)<(" + Pattern.quote(nome) + ")(?:\\s[^>]*)?(?:/\\s*>|>.*?</\\1\\s*>)")
+                    .matcher(origem);
+            String escapado = valor.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            String tag = "<" + nome + ">" + escapado + "</" + nome + ">";
+            if (nos.getLength() == 1) {
+                if (!temAncestral((Element) nos.item(0), "registro28CoCorretorAssemelhado") || !campo.find()) {
+                    throw erroDeValidacao("Campo de corretor fora do registro28");
                 }
-                int start = field.start(), end = field.end();
-                String raw = field.group();
-                if (field.find()) {
-                    throw error("Intervalo de corretor ambiguo");
+
+                int inicio = campo.start(), fim = campo.end();
+                String bruto = campo.group();
+                if (campo.find()) {
+                    throw erroDeValidacao("Intervalo de corretor ambiguo");
                 }
-                if (raw.matches("(?s).*?/\\s*>")) {
-                    String expanded = raw.substring(0, raw.lastIndexOf('/')) + ">" + escaped + "</" + name + ">";
-                    source = LiteralPatcher.apply(source, List.of(new LiteralPatcher.Patch(start, end, expanded)));
+                if (bruto.matches("(?s).*?/\\s*>")) {
+                    String expandido = bruto.substring(0, bruto.lastIndexOf('/')) + ">" + escapado + "</" + nome + ">";
+                    origem = LiteralPatcher.apply(origem, List.of(new LiteralPatcher.Patch(inicio, fim, expandido)));
                 } else {
-                    nodes.item(0).setTextContent(value);
-                    source = LiteralPatcher.xml(source, doc);
+                    nos.item(0).setTextContent(valor);
+                    origem = LiteralPatcher.xml(origem, documento);
                 }
-            } else if (!value.isEmpty()) {
-                NodeList groups = doc.getElementsByTagNameNS("*", "registro28CoCorretorAssemelhado");
-                if (groups.getLength() > 1) {
-                    throw error("Registro28 duplicado");
+            } else if (!valor.isEmpty()) {
+                NodeList grupos = documento.getElementsByTagNameNS("*", "registro28CoCorretorAssemelhado");
+                if (grupos.getLength() > 1) {
+                    throw erroDeValidacao("Registro28 duplicado");
                 }
-                var group = Pattern.compile(
+
+                var grupo = Pattern.compile(
                         "(?s)<registro28CoCorretorAssemelhado(?:\\s[^>]*)?(?:/\\s*>|>.*?</registro28CoCorretorAssemelhado\\s*>)")
-                        .matcher(source);
-                if (groups.getLength() == 1) {
-                    if (!group.find()) {
-                        throw error("Registro28 sem intervalo literal");
+                        .matcher(origem);
+                if (grupos.getLength() == 1) {
+                    if (!grupo.find()) {
+                        throw erroDeValidacao("Registro28 sem intervalo literal");
                     }
-                    String raw = group.group();
-                    if (raw.matches("(?s).*?/\\s*>")) {
-                        String next = raw.substring(0, raw.lastIndexOf('/')) + ">" + tag
+
+                    String bruto = grupo.group();
+                    if (bruto.matches("(?s).*?/\\s*>")) {
+                        String proximo = bruto.substring(0, bruto.lastIndexOf('/')) + ">" + tag
                                 + "</registro28CoCorretorAssemelhado>";
-                        source = LiteralPatcher.apply(source,
-                                List.of(new LiteralPatcher.Patch(group.start(), group.end(), next)));
+                        origem = LiteralPatcher.apply(origem,
+                                List.of(new LiteralPatcher.Patch(grupo.start(), grupo.end(), proximo)));
                     } else {
-                        int end = group.start() + raw.lastIndexOf("</registro28CoCorretorAssemelhado");
-                        source = LiteralPatcher.apply(source, List.of(new LiteralPatcher.Patch(end, end, tag)));
+                        int fim = grupo.start() + bruto.lastIndexOf("</registro28CoCorretorAssemelhado");
+                        origem = LiteralPatcher.apply(origem, List.of(new LiteralPatcher.Patch(fim, fim, tag)));
                     }
                 } else {
-                    if (!"xmlEntrada".equals(doc.getDocumentElement().getTagName())) {
-                        throw error("Raiz XML sem intervalo para corretor");
+                    if (!"xmlEntrada".equals(documento.getDocumentElement().getTagName())) {
+                        throw erroDeValidacao("Raiz XML sem intervalo para corretor");
                     }
-                    int end = source.lastIndexOf("</xmlEntrada>");
-                    if (end < 0) {
-                        throw error("Raiz XML sem fechamento");
+
+                    int fim = origem.lastIndexOf("</xmlEntrada>");
+                    if (fim < 0) {
+                        throw erroDeValidacao("Raiz XML sem fechamento");
                     }
-                    source = LiteralPatcher.apply(source, List.of(new LiteralPatcher.Patch(end, end,
+                    origem = LiteralPatcher.apply(origem, List.of(new LiteralPatcher.Patch(fim, fim,
                             "<registro28CoCorretorAssemelhado>" + tag + "</registro28CoCorretorAssemelhado>")));
                 }
             }
         }
-        return source;
+
+        return origem;
     }
 
-    private String editXmlRow(String source, Map<String, Object> options, int number) throws Exception {
-        Document doc = ExportContracts.parse(source.startsWith("\uFEFF") ? source.substring(1) : source);
-        NodeList nodes = doc.getElementsByTagName("*");
-        for (int i = 0; i < nodes.getLength(); i++) {
-            Element e = (Element) nodes.item(i);
-            if (e.getFirstChild() instanceof Element) {
+    private String editarRegistroXml(String origem, Map<String, Object> opcoes, int numero) throws Exception {
+        Document documento = ExportContracts.parse(origem.startsWith("\uFEFF") ? origem.substring(1) : origem);
+        NodeList nos = documento.getElementsByTagName("*");
+
+        for (int indice = 0; indice < nos.getLength(); indice++) {
+            Element elemento = (Element) nos.item(indice);
+            if (elemento.getFirstChild() instanceof Element) {
                 continue;
             }
-            String n = normalized(e.getTagName());
-            String value = installmentValue(n, options, number, e.getTextContent());
-            if (value != null) {
-                e.setTextContent(value);
+
+            String nomeNormalizado = normalizar(elemento.getTagName());
+            String valor = calcularValorParcela(nomeNormalizado, opcoes, numero, elemento.getTextContent());
+            if (valor != null) {
+                elemento.setTextContent(valor);
             }
         }
-        return LiteralPatcher.xml(source, doc);
+
+        return LiteralPatcher.xml(origem, documento);
     }
 
-    private static String soapLeaf(String source, String before, String after) {
-        var matcher = Pattern.compile(
+    private static String editarFolhaSoap(String origem, String antes, String depois) {
+        var correspondencia = Pattern.compile(
                 "(?s)<(?:[A-Za-z_][\\w.-]*:)?xmlEntrada(?:\\s[^>]*)?>(.*?)</(?:[A-Za-z_][\\w.-]*:)?xmlEntrada\\s*>")
-                .matcher(source);
-        if (!matcher.find() || matcher.find()) {
-            throw error("Folha SOAP sem intervalo inequivoco");
+                .matcher(origem);
+        if (!correspondencia.find() || correspondencia.find()) {
+            throw erroDeValidacao("Folha SOAP sem intervalo inequivoco");
         }
-        matcher.reset();
-        matcher.find();
-        String raw = matcher.group(1);
-        int base = matcher.start(1);
-        if (raw.contains("<")) {
-            throw error("Folha SOAP composta exige politica literal");
+        correspondencia.reset();
+        correspondencia.find();
+        String bruto = correspondencia.group(1);
+        int base = correspondencia.start(1);
+        if (bruto.contains("<")) {
+            throw erroDeValidacao("Folha SOAP composta exige politica literal");
         }
-        var offsets = new ArrayList<Integer>();
-        var decoded = new StringBuilder();
-        for (int i = 0; i < raw.length();) {
-            int start = i;
-            char c = raw.charAt(i++);
-            String value;
-            if (c == '&') {
-                int end = raw.indexOf(';', i);
-                if (end < 0) {
-                    throw error("Entidade SOAP invalida");
+
+        var deslocamentos = new ArrayList<Integer>();
+        var decodificado = new StringBuilder();
+
+        for (int indiceOriginal = 0; indiceOriginal < bruto.length();) {
+            int inicio = indiceOriginal;
+            char caractere = bruto.charAt(indiceOriginal++);
+            String valor;
+            if (caractere == '&') {
+                int fim = bruto.indexOf(';', indiceOriginal);
+                if (fim < 0) {
+                    throw erroDeValidacao("Entidade SOAP invalida");
                 }
-                String entity = raw.substring(i, end);
-                value = switch (entity) {
+
+                String entidade = bruto.substring(indiceOriginal, fim);
+                valor = switch (entidade) {
                     case "amp" -> "&";
                     case "lt" -> "<";
                     case "gt" -> ">";
@@ -283,197 +315,229 @@ final class ImportedArtifactEditor {
                     case "apos" -> "'";
                     default -> {
                         try {
-                            int code = entity.startsWith("#x") ? Integer.parseInt(entity.substring(2), 16)
-                                    : Integer.parseInt(entity.substring(1));
-                            yield new String(Character.toChars(code));
-                        } catch (Exception e) {
-                            throw error("Entidade SOAP nao reconhecida");
+                            int codigo = entidade.startsWith("#x") ? Integer.parseInt(entidade.substring(2), 16)
+                                    : Integer.parseInt(entidade.substring(1));
+                            yield new String(Character.toChars(codigo));
+                        } catch (Exception excecao) {
+                            throw erroDeValidacao("Entidade SOAP nao reconhecida");
                         }
                     }
                 };
-                i = end + 1;
-            } else if (c == '\r') {
-                if (i < raw.length() && raw.charAt(i) == '\n') {
-                    i++;
+                indiceOriginal = fim + 1;
+            } else if (caractere == '\r') {
+                if (indiceOriginal < bruto.length() && bruto.charAt(indiceOriginal) == '\n') {
+                    indiceOriginal++;
                 }
-                value = "\n";
+                valor = "\n";
             } else {
-                value = String.valueOf(c);
+                valor = String.valueOf(caractere);
             }
-            for (int j = 0; j < value.length(); j++) {
-                offsets.add(start);
+
+            for (int indiceNovo = 0; indiceNovo < valor.length(); indiceNovo++) {
+                deslocamentos.add(inicio);
             }
-            decoded.append(value);
+            decodificado.append(valor);
         }
-        offsets.add(raw.length());
-        if (!decoded.toString().equals(before)) {
-            throw error("SOAP sem mapa lexical coerente");
+        deslocamentos.add(bruto.length());
+        if (!decodificado.toString().equals(antes)) {
+            throw erroDeValidacao("SOAP sem mapa lexical coerente");
         }
-        var oldTokens = tokens(before);
-        var newTokens = tokens(after);
-        int n = oldTokens.size(), m = newTokens.size();
-        if ((long) n * m > 4_000_000) {
-            throw error("Edicao SOAP excede limite literal");
+
+        var tokensOriginais = separarTokens(antes);
+        var tokensNovos = separarTokens(depois);
+        int quantidadeTokensOriginais = tokensOriginais.size(), quantidadeTokensNovos = tokensNovos.size();
+        if ((long) quantidadeTokensOriginais * quantidadeTokensNovos > 4_000_000) {
+            throw erroDeValidacao("Edicao SOAP excede limite literal");
         }
-        int[][] lengths = new int[n + 1][m + 1];
-        for (int i = n - 1; i >= 0; i--) {
-            for (int j = m - 1; j >= 0; j--) {
-                lengths[i][j] = oldTokens.get(i).equals(newTokens.get(j)) ? 1 + lengths[i + 1][j + 1]
-                        : Math.max(lengths[i + 1][j], lengths[i][j + 1]);
+        int[][] comprimentos = new int[quantidadeTokensOriginais + 1][quantidadeTokensNovos + 1];
+        for (int indiceOriginal = quantidadeTokensOriginais - 1; indiceOriginal >= 0; indiceOriginal--) {
+            for (int indiceNovo = quantidadeTokensNovos - 1; indiceNovo >= 0; indiceNovo--) {
+                comprimentos[indiceOriginal][indiceNovo] =
+                        tokensOriginais.get(indiceOriginal).equals(tokensNovos.get(indiceNovo)) ? 1
+                        + comprimentos[indiceOriginal + 1][indiceNovo + 1]
+                        : Math.max(comprimentos[indiceOriginal + 1][indiceNovo],
+                            comprimentos[indiceOriginal][indiceNovo + 1]);
             }
         }
-        var patches = new ArrayList<LiteralPatcher.Patch>();
-        int i = 0, j = 0, position = 0, start = -1;
-        var replacement = new StringBuilder();
-        while (i < n || j < m) {
-            if (i < n && j < m && oldTokens.get(i).equals(newTokens.get(j))) {
-                if (start >= 0) {
-                    patches.add(new LiteralPatcher.Patch(base + offsets.get(start), base + offsets.get(position),
-                            escape(replacement.toString())));
-                    start = -1;
-                    replacement.setLength(0);
+
+        var edicoesPontuais = new ArrayList<LiteralPatcher.Patch>();
+        int indiceOriginal = 0, indiceNovo = 0, posicao = 0, inicio = -1;
+        var substituicao = new StringBuilder();
+
+        while (indiceOriginal < quantidadeTokensOriginais || indiceNovo < quantidadeTokensNovos) {
+            if (indiceOriginal < quantidadeTokensOriginais && indiceNovo < quantidadeTokensNovos
+                    && tokensOriginais.get(indiceOriginal).equals(tokensNovos.get(indiceNovo))) {
+                if (inicio >= 0) {
+                    edicoesPontuais.add(new LiteralPatcher.Patch(base + deslocamentos.get(inicio), base
+                            + deslocamentos.get(posicao),
+                            escapar(substituicao.toString())));
+                    inicio = -1;
+                    substituicao.setLength(0);
                 }
-                position += oldTokens.get(i++).length();
-                j++;
+                posicao += tokensOriginais.get(indiceOriginal++).length();
+                indiceNovo++;
             } else {
-                if (start < 0) {
-                    start = position;
+                if (inicio < 0) {
+                    inicio = posicao;
                 }
-                if (j < m && (i == n || lengths[i][j + 1] >= lengths[i + 1][j])) {
-                    replacement.append(newTokens.get(j++));
+                if (indiceNovo < quantidadeTokensNovos && (indiceOriginal == quantidadeTokensOriginais
+                        || comprimentos[indiceOriginal][indiceNovo + 1] >= comprimentos[indiceOriginal
+                        + 1][indiceNovo])) {
+                    substituicao.append(tokensNovos.get(indiceNovo++));
                 } else {
-                    position += oldTokens.get(i++).length();
+                    posicao += tokensOriginais.get(indiceOriginal++).length();
                 }
             }
         }
-        if (start >= 0) {
-            patches.add(new LiteralPatcher.Patch(base + offsets.get(start), base + offsets.get(position),
-                    escape(replacement.toString())));
+        if (inicio >= 0) {
+            edicoesPontuais.add(new LiteralPatcher.Patch(base + deslocamentos.get(inicio), base
+                    + deslocamentos.get(posicao),
+                    escapar(substituicao.toString())));
         }
-        return LiteralPatcher.apply(source, patches);
+
+        return LiteralPatcher.apply(origem, edicoesPontuais);
     }
 
-    private static List<String> tokens(String text) {
-        var out = new ArrayList<String>();
-        var matcher = Pattern.compile("<[^>]*>|[^<]+").matcher(text);
-        while (matcher.find()) {
-            out.add(matcher.group());
+    private static List<String> separarTokens(String texto) {
+        var saida = new ArrayList<String>();
+        var correspondencia = Pattern.compile("<[^>]*>|[^<]+").matcher(texto);
+
+        while (correspondencia.find()) {
+            saida.add(correspondencia.group());
         }
-        if (!String.join("", out).equals(text)) {
-            throw error("XML sem tokens completos");
+        if (!String.join("", saida).equals(texto)) {
+            throw erroDeValidacao("XML sem tokens completos");
         }
-        return out;
+
+        return saida;
     }
 
-    private static String escape(String text) {
-        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    private static String escapar(String texto) {
+        return texto.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
-    private String json(String source, Map<String, Object> options, Map<String, Object> baseline, Set<String> changed,
-            Set<String> handled) throws Exception {
-        if (changed.contains("installments")) {
-            throw error("Alteracao da quantidade de parcelas JSON ainda sem politica literal");
+    private String editarJson(String origem, Map<String, Object> opcoes, Map<String, Object> referencia,
+            Set<String> alterado,
+            Set<String> tratados) throws Exception {
+        if (alterado.contains("installments")) {
+            throw erroDeValidacao("Alteracao da quantidade de parcelas JSON ainda sem politica literal");
         }
-        JsonNode root = Catalog.JSON.readTree(source.startsWith("\uFEFF") ? source.substring(1) : source);
-        var weights = new ArrayList<Long>();
-        for (JsonNode row : root.path("ListaCoberturas")) {
-            row.fields().forEachRemaining(field -> {
-                if (coveragePremium(normalized(field.getKey()))) {
-                    weights.add(field.getValue().asLong());
+
+        JsonNode raiz = Catalog.JSON.readTree(origem.startsWith("\uFEFF") ? origem.substring(1) : origem);
+        var pesos = new ArrayList<Long>();
+
+        for (JsonNode linha : raiz.path("ListaCoberturas")) {
+            linha.fields().forEachRemaining(campo -> {
+                if (correspondeAoPremioDaCobertura(normalizar(campo.getKey()))) {
+                    pesos.add(campo.getValue().asLong());
                 }
             });
         }
-        prepareCoverage(options, changed, weights);
-        walkJson(root, options, baseline, changed, false, false, 0, handled);
-        return LiteralPatcher.json(source, root);
+        prepararCoberturas(opcoes, alterado, pesos);
+        percorrerJson(raiz, opcoes, referencia, alterado, false, false, 0, tratados);
+        return LiteralPatcher.json(origem, raiz);
     }
 
-    private void walkJson(JsonNode node, Map<String, Object> options, Map<String, Object> baseline, Set<String> changed,
-            boolean parcel, boolean coverage, int number, Set<String> handled) {
-        if (!node.isObject()) {
+    private void percorrerJson(JsonNode no, Map<String, Object> opcoes, Map<String, Object> referencia,
+            Set<String> alterado,
+            boolean parcela, boolean cobertura, int numero, Set<String> tratados) {
+        if (!no.isObject()) {
             return;
         }
-        ObjectNode object = (ObjectNode) node;
-        var names = new ArrayList<String>();
-        object.fieldNames().forEachRemaining(names::add);
-        for (String field : names) {
-            JsonNode value = object.get(field);
-            if (value.isArray()) {
-                int i = 0;
-                for (JsonNode child : value) {
-                    walkJson(child, options, baseline, changed, field.equals("ListaParcelas"),
-                            field.equals("ListaCoberturas"), ++i, handled);
+
+        ObjectNode objeto = (ObjectNode) no;
+        var nomes = new ArrayList<String>();
+        objeto.fieldNames().forEachRemaining(nomes::add);
+
+        for (String campo : nomes) {
+            JsonNode valor = objeto.get(campo);
+            if (valor.isArray()) {
+                int indice = 0;
+                for (JsonNode filho : valor) {
+                    percorrerJson(filho, opcoes, referencia, alterado, campo.equals("ListaParcelas"),
+                            campo.equals("ListaCoberturas"), ++indice, tratados);
                 }
                 continue;
             }
-            if (value.isContainerNode()) {
-                throw error("Objeto JSON sem mapeamento");
+            if (valor.isContainerNode()) {
+                throw erroDeValidacao("Objeto JSON sem mapeamento");
             }
-            String replacement = replacement(normalized(field), value.asText(), options, baseline, changed, parcel,
-                    coverage, Math.max(1, number), handled);
-            if (replacement != null) {
-                if (value.isNumber()) {
-                    if (replacement.matches("-?[0-9]+")) {
-                        object.put(field, Long.parseLong(replacement));
+
+            String substituicao = resolverSubstituicao(normalizar(campo), valor.asText(), opcoes, referencia,
+                    alterado, parcela,
+                    cobertura, Math.max(1, numero), tratados);
+            if (substituicao != null) {
+                if (valor.isNumber()) {
+                    if (substituicao.matches("-?[0-9]+")) {
+                        objeto.put(campo, Long.parseLong(substituicao));
                     } else {
-                        throw error("Edicao numerica JSON sem tipo integral comprovado");
+                        throw erroDeValidacao("Edicao numerica JSON sem tipo integral comprovado");
                     }
                 } else {
-                    object.put(field, replacement);
+                    objeto.put(campo, substituicao);
                 }
             }
         }
     }
 
-    private String batch(String source, String layoutId, Map<String, Object> options, Map<String, Object> baseline,
-            Set<String> changed, Set<String> handled) {
-        JsonNode layout = catalog.layout(layoutId);
-        var matcher = Pattern.compile("([^\\r\\n]+)(\\r\\n|\\r|\\n|$)").matcher(source);
-        var lines = new ArrayList<String>();
-        var endings = new ArrayList<String>();
-        while (matcher.find()) {
-            lines.add(matcher.group(1));
-            endings.add(matcher.group(2));
+    private String editarBatch(String origem, String identificadorLayout, Map<String, Object> opcoes, Map<String,
+            Object> referencia,
+            Set<String> alterado, Set<String> tratados) {
+        JsonNode layout = catalogoDeContratos.layout(identificadorLayout);
+        var correspondencia = Pattern.compile("([^\\r\\n]+)(\\r\\n|\\r|\\n|$)").matcher(origem);
+        var linhas = new ArrayList<String>();
+        var terminadores = new ArrayList<String>();
+
+        while (correspondencia.find()) {
+            linhas.add(correspondencia.group(1));
+            terminadores.add(correspondencia.group(2));
         }
-        if (lines.isEmpty()) {
-            throw error("Arquivo posicional vazio");
+        if (linhas.isEmpty()) {
+            throw erroDeValidacao("Arquivo posicional vazio");
         }
-        String parcelCode = lines.stream().anyMatch(l -> l.startsWith("CR")) ? "CR" : "15";
-        if (changed.contains("installments")) {
-            var positions = new ArrayList<Integer>();
-            for (int i = 0; i < lines.size(); i++) {
-                if (lines.get(i).startsWith(parcelCode)) {
-                    positions.add(i);
+
+        String codigoParcela = linhas.stream().anyMatch(linhaRegistro -> linhaRegistro.startsWith("CR")) ? "CR" : "15";
+        if (alterado.contains("installments")) {
+            var posicoes = new ArrayList<Integer>();
+            for (int indice = 0; indice < linhas.size(); indice++) {
+                if (linhas.get(indice).startsWith(codigoParcela)) {
+                    posicoes.add(indice);
                 }
             }
-            if (positions.isEmpty()) {
-                throw error("Arquivo sem parcelas editaveis");
+            if (posicoes.isEmpty()) {
+                throw erroDeValidacao("Arquivo sem parcelas editaveis");
             }
-            int count = integer(options, "installments"), first = positions.get(0);
-            var rows = new ArrayList<String>();
-            var eols = new ArrayList<String>();
-            for (int p : positions) {
-                rows.add(lines.get(p));
-                eols.add(endings.get(p));
+
+            int quantidade = lerInteiro(opcoes, "installments"), primeiro = posicoes.get(0);
+            var linhasModelo = new ArrayList<String>();
+            var terminadoresDeLinha = new ArrayList<String>();
+
+            for (int indiceLinhaParcela : posicoes) {
+                linhasModelo.add(linhas.get(indiceLinhaParcela));
+                terminadoresDeLinha.add(terminadores.get(indiceLinhaParcela));
             }
-            for (int i = positions.size() - 1; i >= 0; i--) {
-                lines.remove((int) positions.get(i));
-                endings.remove((int) positions.get(i));
+
+            for (int indice = posicoes.size() - 1; indice >= 0; indice--) {
+                linhas.remove((int) posicoes.get(indice));
+                terminadores.remove((int) posicoes.get(indice));
             }
-            for (int i = 0; i < count; i++) {
-                lines.add(first + i, rows.get(Math.min(i, rows.size() - 1)));
-                endings.add(first + i, eols.get(Math.min(i, eols.size() - 1)));
+
+            for (int indice = 0; indice < quantidade; indice++) {
+                linhas.add(primeiro + indice, linhasModelo.get(Math.min(indice, linhasModelo.size() - 1)));
+                terminadores.add(primeiro + indice, terminadoresDeLinha.get(Math.min(indice,
+                        terminadoresDeLinha.size() - 1)));
             }
         }
-        var weights = new ArrayList<Long>();
-        for (String line : lines) {
-            if (line.startsWith("CC") || line.startsWith("50")) {
-                for (JsonNode record : layout.path("registros")) {
-                    if (line.startsWith(record.path("codigo").asText())) {
-                        for (JsonNode field : record.path("campos")) {
-                            if (coveragePremium(normalized(field.path("nome").asText()))) {
-                                weights.add(Long.parseLong(
-                                        line.substring(field.path("inicio").asInt() - 1, field.path("fim").asInt())
+
+        var pesos = new ArrayList<Long>();
+        for (String linha : linhas) {
+            if (linha.startsWith("CC") || linha.startsWith("50")) {
+                for (JsonNode registro : layout.path("registros")) {
+                    if (linha.startsWith(registro.path("codigo").asText())) {
+                        for (JsonNode campo : registro.path("campos")) {
+                            if (correspondeAoPremioDaCobertura(normalizar(campo.path("nome").asText()))) {
+                                pesos.add(Long.parseLong(
+                                        linha.substring(campo.path("inicio").asInt() - 1, campo.path("fim").asInt())
                                                 .strip()));
                             }
                         }
@@ -481,308 +545,331 @@ final class ImportedArtifactEditor {
                 }
             }
         }
-        prepareCoverage(options, changed, weights);
-        var out = new StringBuilder();
-        int parcel = 0;
-        for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i), code = line.substring(0, 2);
-            JsonNode record = null;
-            for (JsonNode candidate : layout.path("registros")) {
-                if (candidate.path("codigo").asText().equals(code)) {
-                    record = candidate;
+        prepararCoberturas(opcoes, alterado, pesos);
+        var textoMontado = new StringBuilder();
+        int parcela = 0;
+
+        for (int indice = 0; indice < linhas.size(); indice++) {
+            String linha = linhas.get(indice), codigo = linha.substring(0, 2);
+            JsonNode registro = null;
+
+            for (JsonNode candidato : layout.path("registros")) {
+                if (candidato.path("codigo").asText().equals(codigo)) {
+                    registro = candidato;
                 }
             }
-            if (record == null) {
-                throw error("Registro sem contrato");
+            if (registro == null) {
+                throw erroDeValidacao("Registro sem contrato");
             }
-            record = PositionalVariants.record(layoutId, record, line);
-            boolean installment = code.equals("CR") || code.equals("15"),
-                    coverage = code.equals("CC") || code.equals("50");
-            if (installment) {
-                parcel++;
+            registro = PositionalVariants.record(identificadorLayout, registro, linha);
+            boolean registroDeParcela = codigo.equals("CR") || codigo.equals("15"),
+                    cobertura = codigo.equals("CC") || codigo.equals("50");
+            if (registroDeParcela) {
+                parcela++;
             }
-            var patches = new ArrayList<LiteralPatcher.Patch>();
-            for (JsonNode field : record.path("campos")) {
-                String name = normalized(field.path("nome").asText());
-                int start = field.path("inicio").asInt() - 1, end = field.path("fim").asInt();
-                String old = line.substring(start, end);
-                String value = replacement(name, old.strip(), options, baseline, changed, installment, coverage,
-                        Math.max(1, parcel), handled);
-                if (changed.contains("installments") && code.equals("TR")
-                        && name.equals("quantidadederegistrosdemovimento")) {
-                    value = String.valueOf(lines.size());
+
+            var edicoesPontuais = new ArrayList<LiteralPatcher.Patch>();
+            for (JsonNode campo : registro.path("campos")) {
+                String nome = normalizar(campo.path("nome").asText());
+                int inicio = campo.path("inicio").asInt() - 1, fim = campo.path("fim").asInt();
+                String anterior = linha.substring(inicio, fim);
+                String valor = resolverSubstituicao(nome, anterior.strip(), opcoes, referencia, alterado,
+                        registroDeParcela, cobertura,
+                        Math.max(1, parcela), tratados);
+                if (alterado.contains("installments") && codigo.equals("TR")
+                        && nome.equals("quantidadederegistrosdemovimento")) {
+                    valor = String.valueOf(linhas.size());
                 }
-                if (value != null) {
-                    patches.add(new LiteralPatcher.Patch(start, end, padded(value, old, field.path("tipo").asText())));
+                if (valor != null) {
+                    edicoesPontuais.add(new LiteralPatcher.Patch(inicio, fim, preencherCampo(valor, anterior,
+                            campo.path("tipo").asText())));
                 }
             }
-            out.append(LiteralPatcher.apply(line, patches)).append(endings.get(i));
+            textoMontado.append(LiteralPatcher.apply(linha, edicoesPontuais)).append(terminadores.get(indice));
         }
-        return out.toString();
+
+        return textoMontado.toString();
     }
 
-    private String replacement(String name, String old, Map<String, Object> options, Map<String, Object> baseline,
-            Set<String> changed, boolean parcel, boolean coverage, int number, Set<String> handled) {
-        if (changed.contains("paymentCode") && name.contains("descricao")
-                && (name.contains("formapagamento") || name.contains("formadepagamento")) && !old.isBlank()) {
-            throw error("Descricao do pagamento importado exige mapeamento antes de alterar o codigo");
+    private String resolverSubstituicao(String nome, String anterior, Map<String, Object> opcoes, Map<String,
+            Object> referencia,
+            Set<String> alterado, boolean parcela, boolean cobertura, int numero, Set<String> tratados) {
+        if (alterado.contains("paymentCode") && nome.contains("descricao")
+                && (nome.contains("formapagamento") || nome.contains("formadepagamento")) && !anterior.isBlank()) {
+            throw erroDeValidacao("Descricao do pagamento importado exige mapeamento antes de alterar o codigo");
         }
-        String key = fieldOption(name);
-        if (key != null && changed.contains(key)) {
-            handled.add(key);
-            return optionValue(name, key, options, old);
+
+        String chave = mapearCampoParaOpcao(nome);
+        if (chave != null && alterado.contains(chave)) {
+            tratados.add(chave);
+            return resolverValorOpcao(nome, chave, opcoes, anterior);
         }
-        if (changed.contains("installments")
-                && (name.contains("quantidadeparcelas") || name.equals("numerodeparcelas"))) {
-            handled.add("installments");
-            return String.valueOf(integer(options, "installments"));
+        if (alterado.contains("installments")
+                && (nome.contains("quantidadeparcelas") || nome.equals("numerodeparcelas"))) {
+            tratados.add("installments");
+            return String.valueOf(lerInteiro(opcoes, "installments"));
         }
-        if (parcel && (changed.contains("premiumCents") || changed.contains("installments")
-                || changed.contains("startDate"))) {
-            String value = installmentValue(name, options, number, old);
-            if (value != null) {
-                if (changed.contains("premiumCents")) {
-                    handled.add("premiumCents");
+        if (parcela && (alterado.contains("premiumCents") || alterado.contains("installments")
+                || alterado.contains("startDate"))) {
+            String valor = calcularValorParcela(nome, opcoes, numero, anterior);
+            if (valor != null) {
+                if (alterado.contains("premiumCents")) {
+                    tratados.add("premiumCents");
                 }
-                if (changed.contains("installments")) {
-                    handled.add("installments");
+                if (alterado.contains("installments")) {
+                    tratados.add("installments");
                 }
-                if (changed.contains("startDate") && name.contains("vencimento")) {
-                    handled.add("startDate");
+                if (alterado.contains("startDate") && nome.contains("vencimento")) {
+                    tratados.add("startDate");
                 }
-                return value;
+
+                return valor;
             }
         }
-        if ((changed.contains("premiumCents") || changed.contains("installments"))
-                && (name.equals("valordaprimeiraparcela") || name.equals("valordasdemaisparcelas"))) {
-            int count = integer(options, "installments");
-            long premium = number(options, "premiumCents"), iof = premium * 738 / 10000;
-            int index = name.equals("valordaprimeiraparcela") ? 1 : 2;
-            return String.valueOf(index > count ? 0 : share(premium, count, index) + share(iof, count, index));
+        if ((alterado.contains("premiumCents") || alterado.contains("installments"))
+                && (nome.equals("valordaprimeiraparcela") || nome.equals("valordasdemaisparcelas"))) {
+            int quantidade = lerInteiro(opcoes, "installments");
+            long premio = lerNumero(opcoes, "premiumCents"), iof = premio * 738 / 10000;
+            int indice = nome.equals("valordaprimeiraparcela") ? 1 : 2;
+            return String.valueOf(indice > quantidade ? 0 : ratearValor(premio, quantidade, indice) + ratearValor(iof,
+                    quantidade, indice));
         }
-        if (changed.contains("premiumCents")) {
-            long premium = number(options, "premiumCents"), iof = premium * 738 / 10000;
-            if (coverage && coveragePremium(name)) {
-                handled.add("premiumCents");
-                Allocation allocation = (Allocation) options.get("__coverageAllocation");
-                if (allocation == null) {
-                    throw error("Premios de cobertura sem base proporcional");
+        if (alterado.contains("premiumCents")) {
+            long premio = lerNumero(opcoes, "premiumCents"), iof = premio * 738 / 10000;
+            if (cobertura && correspondeAoPremioDaCobertura(nome)) {
+                tratados.add("premiumCents");
+                Allocation rateio = (Allocation) opcoes.get("__coverageAllocation");
+                if (rateio == null) {
+                    throw erroDeValidacao("Premios de cobertura sem base proporcional");
                 }
-                return String.valueOf(allocation.next(Long.parseLong(old)));
+
+                return String.valueOf(rateio.proximoValorRateado(Long.parseLong(anterior)));
             }
-            if (name.contains("valorpremioliquido") || name.equals("valordopremioliquido")) {
-                handled.add("premiumCents");
-                return String.valueOf(premium);
+            if (nome.contains("valorpremioliquido") || nome.equals("valordopremioliquido")) {
+                tratados.add("premiumCents");
+                return String.valueOf(premio);
             }
-            if (name.contains("valoriof") || name.equals("valordoiof")) {
+            if (nome.contains("valoriof") || nome.equals("valordoiof")) {
                 return String.valueOf(iof);
             }
-            if (name.startsWith("valordopremiototal") || name.contains("valortotalpremio") || name.equals("valortotal")
-                    || name.equals("valortotalparcela")) {
-                return String.valueOf(premium + iof);
+            if (nome.startsWith("valordopremiototal") || nome.contains("valortotalpremio") || nome.equals("valortotal")
+                    || nome.equals("valortotalparcela")) {
+                return String.valueOf(premio + iof);
             }
         }
+
         return null;
     }
 
-    private String installmentValue(String name, Map<String, Object> options, int index, String old) {
-        int count = integer(options, "installments");
-        long premium = number(options, "premiumCents"), iof = premium * 738 / 10000, p = share(premium, count, index),
-                tax = share(iof, count, index);
-        if (name.contains("numeroparcela") || name.contains("numerodaparcela")) {
-            return String.format("%04d", index);
+    private String calcularValorParcela(String nome, Map<String, Object> opcoes, int indice, String anterior) {
+        int quantidade = lerInteiro(opcoes, "installments");
+        long premio = lerNumero(opcoes, "premiumCents"), iof = premio * 738 / 10000, premioParcela =
+                ratearValor(premio, quantidade, indice),
+                imposto = ratearValor(iof, quantidade, indice);
+        if (nome.contains("numeroparcela") || nome.contains("numerodaparcela")) {
+            return String.format("%04d", indice);
         }
-        if (name.startsWith("data") && name.contains("vencimento")) {
-            return dateValue(LocalDate.parse(String.valueOf(options.get("startDate"))).plusMonths(index - 1), old);
+        if (nome.startsWith("data") && nome.contains("vencimento")) {
+            return formatarData(LocalDate.parse(String.valueOf(opcoes.get("startDate"))).plusMonths(indice - 1), anterior);
         }
-        if (name.contains("valorpremioliquido") || name.equals("valorliquido")) {
-            return String.valueOf(p);
+        if (nome.contains("valorpremioliquido") || nome.equals("valorliquido")) {
+            return String.valueOf(premioParcela);
         }
-        if (name.contains("valoriof") || name.equals("valordoiof")) {
-            return String.valueOf(tax);
+        if (nome.contains("valoriof") || nome.equals("valordoiof")) {
+            return String.valueOf(imposto);
         }
-        if (name.contains("valortotalparcela") || name.equals("valordovencimento") || name.equals("valortotal")) {
-            return String.valueOf(p + tax);
+        if (nome.contains("valortotalparcela") || nome.equals("valordovencimento") || nome.equals("valortotal")) {
+            return String.valueOf(premioParcela + imposto);
         }
+
         return null;
     }
 
-    private static String fieldOption(String name) {
-        if (name.equals("danosmateriais")) {
+    private static String mapearCampoParaOpcao(String nome) {
+        if (nome.equals("danosmateriais")) {
             return "materialLimitCents";
         }
-        if (name.equals("danoscorporais")) {
+        if (nome.equals("danoscorporais")) {
             return "bodilyLimitCents";
         }
         if (Set.of("percentualcomissao", "percentualcomissaocalculopremio", "percentualdecomissaocorretagem")
-                .contains(name)) {
+                .contains(nome)) {
             return "commissionBasisPoints";
         }
-        if (name.equals("placa") || name.equals("numeroplacaauto")) {
+        if (nome.equals("placa") || nome.equals("numeroplacaauto")) {
             return "plate";
         }
-        if (name.contains("chassi") && !name.startsWith("indicador")) {
+        if (nome.contains("chassi") && !nome.startsWith("indicador")) {
             return "chassis";
         }
-        if (Set.of("tipopessoa", "tipodepessoa", "tipopessoasegurado", "codigotipopessoa").contains(name)) {
+        if (Set.of("tipopessoa", "tipodepessoa", "tipopessoasegurado", "codigotipopessoa").contains(nome)) {
             return "personType";
         }
-        if (name.equals("numerocpfcgc") || name.equals("numerodocpfoucgc") || name.equals("cpfcnpjdocliente")
-                || name.equals("numerodocumento")) {
+        if (nome.equals("numerocpfcgc") || nome.equals("numerodocpfoucgc") || nome.equals("cpfcnpjdocliente")
+                || nome.equals("numerodocumento")) {
             return "document";
         }
-        if (name.equals("apolice") || name.equals("numeroapolice") || name.equals("numerodaapolice")) {
+        if (nome.equals("apolice") || nome.equals("numeroapolice") || nome.equals("numerodaapolice")) {
             return "policyNumber";
         }
-        if (name.contains("sucursal")) {
+        if (nome.contains("sucursal")) {
             return "branch";
         }
-        if (name.equals("carteira")) {
+        if (nome.equals("carteira")) {
             return "portfolio";
         }
-        if (name.equals("numeroproposta") || name.equals("numerodaproposta") || name.equals("codigodaproposta")) {
+        if (nome.equals("numeroproposta") || nome.equals("numerodaproposta") || nome.equals("codigodaproposta")) {
             return "proposal";
         }
-        if (!name.contains("descricao") && (name.contains("formapagamento") || name.contains("formadepagamento"))) {
+        if (!nome.contains("descricao") && (nome.contains("formapagamento") || nome.contains("formadepagamento"))) {
             return "paymentCode";
         }
-        if (name.startsWith("data") && (name.contains("iniciovigencia") || name.contains("iniciodavigencia"))) {
+        if (nome.startsWith("data") && (nome.contains("iniciovigencia") || nome.contains("iniciodavigencia"))) {
             return "startDate";
         }
-        if (name.startsWith("data") && (name.contains("fimvigencia") || name.contains("terminovigencia")
-                || name.contains("finaldavigencia"))) {
+        if (nome.startsWith("data") && (nome.contains("fimvigencia") || nome.contains("terminovigencia")
+                || nome.contains("finaldavigencia"))) {
             return "endDate";
         }
-        if (name.startsWith("data") && (name.contains("cancelamento") || name.contains("emissaoendosso"))) {
+        if (nome.startsWith("data") && (nome.contains("cancelamento") || nome.contains("emissaoendosso"))) {
             return "effectDate";
         }
+
         return null;
     }
 
-    private static String optionValue(String name, String key, Map<String, Object> options, String old) {
-        Object value = options.get(key);
-        if (value == null) {
-            throw error("Remocao de valor importado sem regra: " + key);
+    private static String resolverValorOpcao(String nome, String chave, Map<String, Object> opcoes, String anterior) {
+        Object valor = opcoes.get(chave);
+        if (valor == null) {
+            throw erroDeValidacao("Remocao de valor importado sem regra: " + chave);
         }
-        if (key.equals("commissionBasisPoints") && name.equals("percentualcomissaocalculopremio")) {
-            return String.valueOf(Math.multiplyExact(Long.parseLong(value.toString()), 1000000L));
+        if (chave.equals("commissionBasisPoints") && nome.equals("percentualcomissaocalculopremio")) {
+            return String.valueOf(Math.multiplyExact(Long.parseLong(valor.toString()), 1000000L));
         }
-        if (key.endsWith("Date")) {
-            return dateValue(LocalDate.parse(value.toString()), old);
+        if (chave.endsWith("Date")) {
+            return formatarData(LocalDate.parse(valor.toString()), anterior);
         }
-        if (key.equals("personType") && (old.equals("F") || old.equals("J"))) {
-            return value.toString().equals("2") ? "J" : "F";
+        if (chave.equals("personType") && (anterior.equals("F") || anterior.equals("J"))) {
+            return valor.toString().equals("2") ? "J" : "F";
         }
-        if (key.equals("personType") && (old.equals("13") || old.equals("14"))) {
-            return value.toString().equals("2") ? "14" : "13";
+        if (chave.equals("personType") && (anterior.equals("13") || anterior.equals("14"))) {
+            return valor.toString().equals("2") ? "14" : "13";
         }
-        if (key.equals("paymentCode") && old.matches("0*20") && value.toString().equals("06")) {
+        if (chave.equals("paymentCode") && anterior.matches("0*20") && valor.toString().equals("06")) {
             return "20";
         }
-        return value.toString();
+
+        return valor.toString();
     }
 
-    private static String dateValue(LocalDate date, String old) {
-        return old.matches("\\d{8}") ? date.format(DateTimeFormatter.ofPattern("ddMMuuuu"))
-                : old.matches("\\d{2}/\\d{2}/\\d{4}") ? date.format(DateTimeFormatter.ofPattern("dd/MM/uuuu"))
-                        : date.toString();
+    private static String formatarData(LocalDate data, String anterior) {
+        return anterior.matches("\\d{8}") ? data.format(DateTimeFormatter.ofPattern("ddMMuuuu"))
+                : anterior.matches("\\d{2}/\\d{2}/\\d{4}") ? data.format(DateTimeFormatter.ofPattern("dd/MM/uuuu"))
+                        : data.toString();
     }
 
-    private static String padded(String value, String original, String type) {
-        int width = original.length();
-        if (value.length() > width && value.matches("0+[0-9]+")) {
-            value = value.replaceFirst("^0+(?!$)", "");
+    private static String preencherCampo(String valor, String original, String tipo) {
+        int largura = original.length();
+        if (valor.length() > largura && valor.matches("0+[0-9]+")) {
+            valor = valor.replaceFirst("^0+(?!$)", "");
         }
-        if (value.length() > width) {
-            throw error("Valor alterado excede campo importado");
+        if (valor.length() > largura) {
+            throw erroDeValidacao("Valor alterado excede campo importado");
         }
-        return type.equals("NUMERO") || type.equals("DECIMAL") || type.equals("DATA")
-                ? "0".repeat(width - value.length()) + value
-                : value + " ".repeat(width - value.length());
+
+        return tipo.equals("NUMERO") || tipo.equals("DECIMAL") || tipo.equals("DATA")
+                ? "0".repeat(largura - valor.length()) + valor
+                : valor + " ".repeat(largura - valor.length());
     }
 
-    private static boolean ancestor(Element element, String name) {
-        for (Node n = element.getParentNode(); n instanceof Element; n = n.getParentNode()) {
-            if (n.getLocalName() != null ? n.getLocalName().equals(name) : n.getNodeName().equals(name)) {
+    private static boolean temAncestral(Element elemento, String nome) {
+        for (Node noFilho = elemento.getParentNode(); noFilho instanceof Element; noFilho = noFilho.getParentNode()) {
+            if (noFilho.getLocalName() != null ? noFilho.getLocalName().equals(nome)
+                    : noFilho.getNodeName().equals(nome)) {
                 return true;
             }
         }
+
         return false;
     }
 
-    private static String normalized(String name) {
-        return Synthetic.normalized(name).replaceFirst("\\d+$", "");
+    private static String normalizar(String nome) {
+        return Synthetic.normalized(nome).replaceFirst("\\d+$", "");
     }
 
-    private static long share(long total, int count, int index) {
-        return total / count + (index <= total % count ? 1 : 0);
+    private static long ratearValor(long total, int quantidade, int indice) {
+        return total / quantidade + (indice <= total % quantidade ? 1 : 0);
     }
 
-    private static boolean coveragePremium(String name) {
-        return name.contains("valorpremio") || name.equals("valordopremio");
+    private static boolean correspondeAoPremioDaCobertura(String nome) {
+        return nome.contains("valorpremio") || nome.equals("valordopremio");
     }
 
-    private static void prepareCoverage(Map<String, Object> options, Set<String> changed, List<Long> weights) {
-        if (changed.contains("premiumCents") && !weights.isEmpty()) {
-            options.put("__coverageAllocation", new Allocation(weights, number(options, "premiumCents")));
+    private static void prepararCoberturas(Map<String, Object> opcoes, Set<String> alterado, List<Long> pesos) {
+        if (alterado.contains("premiumCents") && !pesos.isEmpty()) {
+            opcoes.put("__coverageAllocation", new Allocation(pesos, lerNumero(opcoes, "premiumCents")));
         }
     }
 
     private static final class Allocation {
 
-        final List<Long> weights;
-        final java.math.BigInteger total, sum;
-        java.math.BigInteger accumulated = java.math.BigInteger.ZERO;
-        long assigned;
-        int index;
+        final List<Long> pesosDasCoberturas;
+        final java.math.BigInteger valorTotalParaRateio, somaDosPesos;
+        java.math.BigInteger pesoAcumulado = java.math.BigInteger.ZERO;
+        long valorDistribuido;
+        int indiceAtual;
 
-        Allocation(List<Long> weights, long total) {
-            this.weights = List.copyOf(weights);
-            this.total = java.math.BigInteger.valueOf(total);
-            java.math.BigInteger sum = java.math.BigInteger.ZERO;
-            for (long weight : weights) {
-                if (weight < 0) {
-                    throw error("Premios negativos exigem politica de rateio");
+        Allocation(List<Long> pesos, long valorTotal) {
+            this.pesosDasCoberturas = List.copyOf(pesos);
+            this.valorTotalParaRateio = java.math.BigInteger.valueOf(valorTotal);
+            java.math.BigInteger soma = java.math.BigInteger.ZERO;
+
+            for (long peso : pesos) {
+                if (peso < 0) {
+                    throw erroDeValidacao("Premios negativos exigem politica de rateio");
                 }
-                sum = sum.add(java.math.BigInteger.valueOf(weight));
+                soma = soma.add(java.math.BigInteger.valueOf(peso));
             }
-            this.sum = sum;
+            this.somaDosPesos = soma;
         }
 
-        long next(long old) {
-            if (index >= weights.size() || weights.get(index++) != old) {
-                throw error("Ordem das coberturas divergente");
+        long proximoValorRateado(long anterior) {
+            if (indiceAtual >= pesosDasCoberturas.size() || pesosDasCoberturas.get(indiceAtual++) != anterior) {
+                throw erroDeValidacao("Ordem das coberturas divergente");
             }
-            if (sum.signum() == 0) {
-                return old;
+            if (somaDosPesos.signum() == 0) {
+                return anterior;
             }
-            accumulated = accumulated.add(java.math.BigInteger.valueOf(old));
-            long cumulative = total.multiply(accumulated).divide(sum).longValueExact(), value = cumulative - assigned;
-            assigned = cumulative;
-            return value;
+            pesoAcumulado = pesoAcumulado.add(java.math.BigInteger.valueOf(anterior));
+            long acumulado = valorTotalParaRateio.multiply(pesoAcumulado).divide(somaDosPesos).longValueExact(),
+                    valor = acumulado - valorDistribuido;
+            valorDistribuido = acumulado;
+            return valor;
         }
     }
 
-    private static long number(Map<String, Object> map, String key) {
-        Object value = map.get(key);
-        if (value == null) {
-            throw error("Valor de referencia ausente: " + key);
+    private static long lerNumero(Map<String, Object> mapa, String chave) {
+        Object valor = mapa.get(chave);
+        if (valor == null) {
+            throw erroDeValidacao("Valor de referencia ausente: " + chave);
         }
-        return Long.parseLong(value.toString());
+
+        return Long.parseLong(valor.toString());
     }
 
-    private static int integer(Map<String, Object> map, String key) {
-        long value = number(map, key);
-        if (value < 1 || value > 12) {
-            throw error("Quantidade de parcelas invalida");
+    private static int lerInteiro(Map<String, Object> mapa, String chave) {
+        long valor = lerNumero(mapa, chave);
+        if (valor < 1 || valor > 12) {
+            throw erroDeValidacao("Quantidade de parcelas invalida");
         }
-        return (int) value;
+
+        return (int) valor;
     }
 
-    private static Map<String, Object> normalizedMap(Map<String, Object> input) {
-        var out = new TreeMap<String, Object>();
-        input.forEach((key, value) -> out.put(key, normal(value)));
-        return out;
+    private static Map<String, Object> normalizarChaves(Map<String, Object> entrada) {
+        var saida = new TreeMap<String, Object>();
+        entrada.forEach((chave, valor) -> saida.put(chave, normalizarValorImportado(valor)));
+        return saida;
     }
 
 }

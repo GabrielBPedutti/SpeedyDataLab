@@ -25,236 +25,261 @@ public final class CampaignEngine implements AutoCloseable {
 
     private static final class Job {
 
-        final AtomicBoolean cancel = new AtomicBoolean();
-        volatile Progress progress;
+        final AtomicBoolean cancelamentoSolicitado = new AtomicBoolean();
+        volatile Progress progresso;
     }
 
-    private final ConcurrentMap<String, Job> jobs = new ConcurrentHashMap<>();
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "fuzz-campaign");
-        t.setDaemon(true);
-        return t;
+    private final ConcurrentMap<String, Job> campanhasPorId = new ConcurrentHashMap<>();
+    private final ExecutorService executorDeCampanhas = Executors.newSingleThreadExecutor(acao -> {
+        Thread thread = new Thread(acao, "fuzz-campaign");
+        thread.setDaemon(true);
+        return thread;
     });
-    private final Generator generator;
-    private final Validator validator;
-    private final BundleStore store;
-    private final ExecutionEngine runner;
+    private final Generator geradorDeCenarios;
+    private final Validator validadorDeCenarios;
+    private final BundleStore repositorioDePacotes;
+    private final ExecutionEngine motorDeExecucao;
 
-    public CampaignEngine(Catalog c, BundleStore s, ExecutionEngine r) {
-        generator = new Generator(c);
-        validator = new Validator(c);
-        store = s;
-        runner = r;
+    public CampaignEngine(Catalog catalogo, BundleStore repositorio, ExecutionEngine executor) {
+        geradorDeCenarios = new Generator(catalogo);
+        validadorDeCenarios = new Validator(catalogo);
+        repositorioDePacotes = repositorio;
+        motorDeExecucao = executor;
     }
 
     public String start(CampaignSpec spec) {
-        ScenarioBundle base = generator.generate(spec.base());
-        if (!validator.validate(base, true).valid()) {
+        ScenarioBundle base = geradorDeCenarios.generate(spec.base());
+        if (!validadorDeCenarios.validate(base, true).valid()) {
             throw new IllegalArgumentException("Base da campanha viola contrato estatico");
         }
-        List<String> ids = applicable(spec);
-        if (ids.isEmpty()) {
+
+        List<String> identificadores = listarAplicaveis(spec);
+        if (identificadores.isEmpty()) {
             throw new IllegalArgumentException("Nenhuma mutacao aplicavel");
         }
-        String id = UUID.randomUUID().toString();
-        Job job = new Job();
-        job.progress = new Progress(id, "QUEUED", 0, List.of(), Map.of(), null);
-        jobs.put(id, job);
-        worker.submit(() -> perform(id, job, spec, ids));
-        return id;
+
+        String identificador = UUID.randomUUID().toString();
+        Job tarefa = new Job();
+        tarefa.progresso = new Progress(identificador, "QUEUED", 0, List.of(), Map.of(), null);
+        campanhasPorId.put(identificador, tarefa);
+        executorDeCampanhas.submit(() -> executarCampanha(identificador, tarefa, spec, identificadores));
+        return identificador;
     }
 
-    private List<String> applicable(CampaignSpec s) {
-        Set<String> formats = new HashSet<>(List.of(s.base().channel(), "JOURNEY"));
-        if (!s.base().channel().equals("JSON")) {
-            formats.add("BATCH");
+    private List<String> listarAplicaveis(CampaignSpec especificacaoCampanha) {
+        Set<String> formatos = new HashSet<>(List.of(especificacaoCampanha.base().channel(), "JOURNEY"));
+        if (!especificacaoCampanha.base().channel().equals("JSON")) {
+            formatos.add("BATCH");
         }
-        for (Artifact a : generator.generate(s.base()).artifacts()) {
-            formats.add(a.format());
+
+        for (Artifact artefato : geradorDeCenarios.generate(especificacaoCampanha.base()).artifacts()) {
+            formatos.add(artefato.format());
         }
-        List<String> out = new ArrayList<>();
-        for (var d : MutationEngine.DEFINITIONS) {
-            if (d.formats().stream().anyMatch(formats::contains)
-                    && (s.mutationIds().isEmpty() || s.mutationIds().contains(d.id()))) {
-                out.add(d.id());
+
+        List<String> saida = new ArrayList<>();
+        for (var definicao : MutationEngine.DEFINITIONS) {
+            if (definicao.formats().stream().anyMatch(formatos::contains)
+                    && (especificacaoCampanha.mutationIds().isEmpty() || especificacaoCampanha.mutationIds()
+                        .contains(definicao.id()))) {
+                saida.add(definicao.id());
             }
         }
-        for (String id : s.mutationIds()) {
-            if (!out.contains(id)) {
-                throw new IllegalArgumentException("Mutacao indisponivel: " + id);
+
+        for (String identificador : especificacaoCampanha.mutationIds()) {
+            if (!saida.contains(identificador)) {
+                throw new IllegalArgumentException("Mutacao indisponivel: " + identificador);
             }
         }
-        return out;
+
+        return saida;
     }
 
-    private void perform(String id, Job job, CampaignSpec spec, List<String> ids) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(spec.durationSeconds());
-        Random random = new Random(spec.seed());
-        List<CaseResult> cases = new ArrayList<>();
-        Map<String, Integer> groups = new TreeMap<>();
+    private void executarCampanha(String identificador, Job tarefa, CampaignSpec especificacao,
+            List<String> identificadores) {
+        long prazoLimite = System.nanoTime() + TimeUnit.SECONDS.toNanos(especificacao.durationSeconds());
+        Random aleatorio = new Random(especificacao.seed());
+        List<CaseResult> casos = new ArrayList<>();
+        Map<String, Integer> grupos = new TreeMap<>();
+
         try {
-            for (int i = 0; i < spec.maxCases() && !job.cancel.get() && System.nanoTime() < deadline; i++) {
-                ScenarioBundle baseline = generator.generate(spec.base());
-                List<Mutation> selected = new ArrayList<>();
-                int n = 1 + random.nextInt(spec.maxMutations());
-                for (int m = 0; m < n; m++) {
-                    String mutationId = ids.get(random.nextInt(ids.size()));
-                    var def = MutationEngine.definition(mutationId);
-                    if (def.formats().contains("JOURNEY")) {
-                        selected.add(new Mutation(mutationId, null, null, Map.of(), "EXPLORE"));
+            for (int indice = 0; indice < especificacao.maxCases() && !tarefa.cancelamentoSolicitado.get()
+                    && System.nanoTime() < prazoLimite; indice++) {
+                ScenarioBundle referencia = geradorDeCenarios.generate(especificacao.base());
+                List<Mutation> selecionado = new ArrayList<>();
+                int quantidadeMutacoes = 1 + aleatorio.nextInt(especificacao.maxMutations());
+
+                for (int indiceMutacao = 0; indiceMutacao < quantidadeMutacoes; indiceMutacao++) {
+                    String identificadorMutacao = identificadores.get(aleatorio.nextInt(identificadores.size()));
+                    var definicao = MutationEngine.definition(identificadorMutacao);
+                    if (definicao.formats().contains("JOURNEY")) {
+                        selecionado.add(new Mutation(identificadorMutacao, null, null, Map.of(), "EXPLORE"));
                         continue;
                     }
-                    List<Artifact> targets = baseline.artifacts()
+
+                    List<Artifact> alvos = referencia.artifacts()
                             .stream()
-                            .filter(a -> def.formats().contains(a.format()))
+                            .filter(artefato -> definicao.formats().contains(artefato.format()))
                             .toList();
-                    if (targets.isEmpty()) {
+                    if (alvos.isEmpty()) {
                         continue;
                     }
-                    Artifact a = targets.get(random.nextInt(targets.size()));
-                    String target = a.format().equals("JSON")
-                            ? (a.movement().equals("COTACAO") ? "NomeSegurado"
-                                    : a.movement().equals("CRIVO") ? "NumeroCalculo"
-                                            : a.movement().equals("VISTORIA") ? "NomeContato" : "NomeRazaoSocial10")
-                            : a.format().equals("XML") ? "xmlEntrada" : null;
-                    selected.add(new Mutation(mutationId, a.name(), target, Map.of(), "EXPLORE"));
+
+                    Artifact artefato = alvos.get(aleatorio.nextInt(alvos.size()));
+                    String alvo = artefato.format().equals("JSON")
+                            ? (artefato.movement().equals("COTACAO") ? "NomeSegurado"
+                                    : artefato.movement().equals("CRIVO") ? "NumeroCalculo"
+                                            : artefato.movement().equals("VISTORIA") ? "NomeContato" : "NomeRazaoSocial10")
+                            : artefato.format().equals("XML") ? "xmlEntrada" : null;
+                    selecionado.add(new Mutation(identificadorMutacao, artefato.name(), alvo, Map.of(), "EXPLORE"));
                 }
-                ScenarioSpec base = spec.base();
-                ScenarioSpec mutated = new ScenarioSpec(base.product(), base.channel(), base.profile(),
+
+                ScenarioSpec base = especificacao.base();
+                ScenarioSpec mutado = new ScenarioSpec(base.product(), base.channel(), base.profile(),
                         base.movements(), base.seed(), base.referenceDate(), base.isolated(), base.options(),
-                        base.overrides(), selected, base.journey());
-                ScenarioBundle b;
-                String status, signature;
+                        base.overrides(), selecionado, base.journey());
+                ScenarioBundle pacote;
+                String status, assinatura;
+
                 try {
-                    b = generator.generate(mutated);
-                    store.export(b);
-                    if (spec.execute()) {
-                        RunResult r = runner.run(b, spec.environment(), false);
-                        status = r.status();
-                        signature = String.join("|", r.divergences());
+                    pacote = geradorDeCenarios.generate(mutado);
+                    repositorioDePacotes.export(pacote);
+                    if (especificacao.execute()) {
+                        RunResult resultadoExecucao = motorDeExecucao.run(pacote, especificacao.environment(), false);
+                        status = resultadoExecucao.status();
+                        assinatura = String.join("|", resultadoExecucao.divergences());
                     } else {
-                        ValidationResult result = validator.validate(b, false);
-                        status = result.valid() ? "STATIC_ACCEPTED" : "STATIC_REJECTED";
-                        signature = result.checks()
+                        ValidationResult resultado = validadorDeCenarios.validate(pacote, false);
+                        status = resultado.valid() ? "STATIC_ACCEPTED" : "STATIC_REJECTED";
+                        assinatura = resultado.checks()
                                 .stream()
-                                .filter(c -> c.severity().equals("ERROR"))
+                                .filter(verificacao -> verificacao.severity().equals("ERROR"))
                                 .map(Check::code)
                                 .distinct()
                                 .sorted()
-                                .reduce((a, c) -> a + "|" + c)
+                                .reduce((artefato, candidato) -> artefato + "|" + candidato)
                                 .orElse("NO_STATIC_ERROR");
                     }
-                    String sig = Synthetic.hash(signature.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+
+                    String assinaturaResumida = Synthetic.hash(assinatura.getBytes(java.nio.charset.StandardCharsets.UTF_8))
                             .substring(0, 16);
-                    groups.merge(sig, 1, Integer::sum);
-                    cases.add(new CaseResult(i, b.id(), status, sig));
-                    if (spec.execute() && Set.of("ENVIRONMENT_FAILURE", "CRASH", "TIMEOUT").contains(status)) {
-                        job.progress = new Progress(id, "STOPPED", cases.size(), List.copyOf(cases), Map.copyOf(groups),
+                    grupos.merge(assinaturaResumida, 1, Integer::sum);
+                    casos.add(new CaseResult(indice, pacote.id(), status, assinaturaResumida));
+                    if (especificacao.execute() && Set.of("ENVIRONMENT_FAILURE", "CRASH", "TIMEOUT").contains(status)) {
+                        tarefa.progresso = new Progress(identificador, "STOPPED", casos.size(), List.copyOf(casos),
+                                Map.copyOf(grupos),
                                 "Ambiente requer verificacao antes de continuar");
-                        persist(job.progress);
+                        persistirProgresso(tarefa.progresso);
                         return;
                     }
-                } catch (IllegalArgumentException e) {
-                    cases.add(new CaseResult(i, null, "INAPPLICABLE_COMBINATION", e.getMessage()));
+                } catch (IllegalArgumentException excecao) {
+                    casos.add(new CaseResult(indice, null, "INAPPLICABLE_COMBINATION", excecao.getMessage()));
                 }
-                job.progress = new Progress(id, "RUNNING", cases.size(), List.copyOf(cases), Map.copyOf(groups), null);
-                persist(job.progress);
+                tarefa.progresso = new Progress(identificador, "RUNNING", casos.size(), List.copyOf(casos),
+                        Map.copyOf(grupos), null);
+                persistirProgresso(tarefa.progresso);
             }
-            job.progress = new Progress(id,
-                    job.cancel.get() ? "CANCELLED" : System.nanoTime() >= deadline ? "TIME_LIMIT" : "COMPLETED",
-                    cases.size(), List.copyOf(cases), Map.copyOf(groups), null);
-        } catch (Exception e) {
-            job.progress = new Progress(id, "FAILED", cases.size(), List.copyOf(cases), Map.copyOf(groups),
-                    e.getClass().getSimpleName() + ": " + e.getMessage());
+            tarefa.progresso = new Progress(identificador,
+                    tarefa.cancelamentoSolicitado.get() ? "CANCELLED" : System.nanoTime() >= prazoLimite
+                            ? "TIME_LIMIT" : "COMPLETED",
+                    casos.size(), List.copyOf(casos), Map.copyOf(grupos), null);
+        } catch (Exception excecao) {
+            tarefa.progresso = new Progress(identificador, "FAILED", casos.size(), List.copyOf(casos), Map.copyOf(grupos),
+                    excecao.getClass().getSimpleName() + ": " + excecao.getMessage());
         }
-        persist(job.progress);
+        persistirProgresso(tarefa.progresso);
     }
 
-    private void persist(Progress p) {
+    private void persistirProgresso(Progress progresso) {
         try {
-            Path dir = store.root().resolve("campaigns");
-            Files.createDirectories(dir);
-            Files.write(dir.resolve(p.id() + ".json"),
-                    Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(p));
-        } catch (Exception e) {
-            throw new IllegalStateException("Falha preservando campanha", e);
+            Path diretorio = repositorioDePacotes.root().resolve("campaigns");
+            Files.createDirectories(diretorio);
+            Files.write(diretorio.resolve(progresso.id() + ".json"),
+                    Catalog.JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(progresso));
+        } catch (Exception excecao) {
+            throw new IllegalStateException("Falha preservando campanha", excecao);
         }
     }
 
     public Progress progress(String id) {
-        Job j = jobs.get(id);
-        if (j != null) {
-            return j.progress;
+        Job tarefa = campanhasPorId.get(id);
+        if (tarefa != null) {
+            return tarefa.progresso;
         }
+
         try {
             return Catalog.JSON.readValue(
-                    store.root().resolve("campaigns").resolve(UUID.fromString(id) + ".json").toFile(), Progress.class);
-        } catch (Exception e) {
+                    repositorioDePacotes.root().resolve("campaigns").resolve(UUID.fromString(id) + ".json").toFile(),
+                            Progress.class);
+        } catch (Exception excecao) {
             throw new IllegalArgumentException("Campanha nao encontrada");
         }
     }
 
     public void cancel(String id) {
-        Job j = jobs.get(id);
-        if (j == null) {
+        Job tarefa = campanhasPorId.get(id);
+        if (tarefa == null) {
             throw new IllegalArgumentException("Campanha nao ativa");
         }
-        j.cancel.set(true);
+        tarefa.cancelamentoSolicitado.set(true);
     }
 
     /** Greedy reduction by invariant signature, preserving seed and base data. */
     public ScenarioBundle reduce(ScenarioSpec spec, java.util.function.Predicate<ScenarioBundle> reproduces) {
-        ScenarioBundle original = generator.generate(spec);
+        ScenarioBundle original = geradorDeCenarios.generate(spec);
         if (!reproduces.test(original)) {
             throw new IllegalArgumentException("Falha nao reproduzida");
         }
-        List<Mutation> remaining = new ArrayList<>(spec.mutations());
-        for (int i = 0; i < remaining.size();) {
-            List<Mutation> candidate = new ArrayList<>(remaining);
-            candidate.remove(i);
-            ScenarioSpec reduced = new ScenarioSpec(spec.product(), spec.channel(), spec.profile(), spec.movements(),
-                    spec.seed(), spec.referenceDate(), spec.isolated(), spec.options(), spec.overrides(), candidate,
+
+        List<Mutation> restante = new ArrayList<>(spec.mutations());
+        for (int indice = 0; indice < restante.size();) {
+            List<Mutation> candidato = new ArrayList<>(restante);
+            candidato.remove(indice);
+            ScenarioSpec reduzido = new ScenarioSpec(spec.product(), spec.channel(), spec.profile(), spec.movements(),
+                    spec.seed(), spec.referenceDate(), spec.isolated(), spec.options(), spec.overrides(), candidato,
                     spec.journey());
-            ScenarioBundle b;
+            ScenarioBundle pacote;
+
             try {
-                b = generator.generate(reduced);
-                if (reproduces.test(b)) {
-                    remaining = candidate;
+                pacote = geradorDeCenarios.generate(reduzido);
+                if (reproduces.test(pacote)) {
+                    restante = candidato;
                     continue;
                 }
-            } catch (IllegalArgumentException ignored) {
+            } catch (IllegalArgumentException ignorado) {
             }
-            i++;
+            indice++;
         }
-        ScenarioSpec working = new ScenarioSpec(spec.product(), spec.channel(), spec.profile(), spec.movements(),
-                spec.seed(), spec.referenceDate(), spec.isolated(), spec.options(), spec.overrides(), remaining,
+
+        ScenarioSpec emEdicao = new ScenarioSpec(spec.product(), spec.channel(), spec.profile(), spec.movements(),
+                spec.seed(), spec.referenceDate(), spec.isolated(), spec.options(), spec.overrides(), restante,
                 spec.journey());
-        for (int occurrence = 0; occurrence < working.journey().size(); occurrence++) {
-            for (int index = 0; index < working.journey().get(occurrence).mutations().size();) {
-                List<MovementSpec> journey = new ArrayList<>(working.journey());
-                MovementSpec item = journey.get(occurrence);
-                List<Mutation> mutations = new ArrayList<>(item.mutations());
-                mutations.remove(index);
-                journey.set(occurrence, new MovementSpec(item.id(), item.movement(), item.channel(), item.profile(),
-                        item.referenceStep(), item.options(), item.overrides(), mutations));
-                ScenarioSpec candidate = new ScenarioSpec(working.product(), working.channel(), working.profile(),
-                        working.movements(), working.seed(), working.referenceDate(), working.isolated(),
-                        working.options(), working.overrides(), working.mutations(), journey);
+        for (int ocorrencia = 0; ocorrencia < emEdicao.journey().size(); ocorrencia++) {
+            for (int indiceArtefato = 0; indiceArtefato < emEdicao.journey().get(ocorrencia).mutations().size();) {
+                List<MovementSpec> jornada = new ArrayList<>(emEdicao.journey());
+                MovementSpec item = jornada.get(ocorrencia);
+                List<Mutation> mutacoes = new ArrayList<>(item.mutations());
+                mutacoes.remove(indiceArtefato);
+                jornada.set(ocorrencia, new MovementSpec(item.id(), item.movement(), item.channel(), item.profile(),
+                        item.referenceStep(), item.options(), item.overrides(), mutacoes));
+                ScenarioSpec candidato = new ScenarioSpec(emEdicao.product(), emEdicao.channel(), emEdicao.profile(),
+                        emEdicao.movements(), emEdicao.seed(), emEdicao.referenceDate(), emEdicao.isolated(),
+                        emEdicao.options(), emEdicao.overrides(), emEdicao.mutations(), jornada);
                 try {
-                    if (reproduces.test(generator.generate(candidate))) {
-                        working = candidate;
+                    if (reproduces.test(geradorDeCenarios.generate(candidato))) {
+                        emEdicao = candidato;
                         continue;
                     }
-                } catch (IllegalArgumentException ignored) {
+                } catch (IllegalArgumentException ignorado) {
                 }
-                index++;
+                indiceArtefato++;
             }
         }
-        return generator.generate(working);
+
+        return geradorDeCenarios.generate(emEdicao);
     }
 
     @Override
     public void close() {
-        worker.shutdownNow();
+        executorDeCampanhas.shutdownNow();
     }
 }

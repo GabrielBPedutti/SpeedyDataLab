@@ -21,167 +21,188 @@ import org.w3c.dom.NodeList;
 /** Applies the declared JSON or XML export profile, including structured business logs. */
 final class ExportSanitizer {
 
-    private final ExportContracts exports;
+    private final ExportContracts contratosDeExportacao;
 
-    ExportSanitizer(ExportContracts exports) {
-        this.exports = exports;
+    ExportSanitizer(ExportContracts contratos) {
+        this.contratosDeExportacao = contratos;
     }
 
-    String sanitize(String text, String format, JsonNode profile, SanitizationContext ctx, int index) throws Exception {
-        if (!profile.path("format").asText().equals(format)) {
+    String sanitizar(String texto, String formato, JsonNode perfil, SanitizationContext contexto,
+            int indice) throws Exception {
+        if (!perfil.path("format").asText().equals(formato)) {
             throw new IllegalArgumentException("Formato contradiz contrato de exportacao");
         }
-        if (format.equals("JSON")) {
-            var mapper = Catalog.JSON.copy()
+        if (formato.equals("JSON")) {
+            var mapeador = Catalog.JSON.copy()
                     .enable(com.fasterxml.jackson.core.JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                     .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
                     .enable(DeserializationFeature.USE_BIG_INTEGER_FOR_INTS);
-            JsonNode root = mapper.readTree(text.startsWith("\uFEFF") ? text.substring(1) : text);
-            if (root == null) {
+            JsonNode raiz = mapeador.readTree(texto.startsWith("\uFEFF") ? texto.substring(1) : texto);
+            if (raiz == null) {
                 throw new IllegalArgumentException("JSON de exportacao vazio");
             }
-            exports.jsonStructure(root, profile, "", 0);
-            prepareJsonLogs(root, profile, ctx, index);
-            return ctx.finishJson(text, exportJson(root, profile, ctx, index, "", ""));
+            contratosDeExportacao.jsonStructure(raiz, perfil, "", 0);
+            prepararLogsJson(raiz, perfil, contexto, indice);
+            return contexto.finalizarJson(texto, exportarJson(raiz, perfil, contexto, indice, "", ""));
         }
-        Document doc = XmlPayloadReader.parse(text);
-        exports.xmlStructure(doc.getDocumentElement(), profile, "", 0);
-        prepareXmlLogs(doc, profile, ctx, index);
-        exportXml(doc.getDocumentElement(), profile, ctx, index, "");
-        return ctx.finishXml(text, doc);
+
+        Document documento = XmlPayloadReader.interpretar(texto);
+        contratosDeExportacao.xmlStructure(documento.getDocumentElement(), perfil, "", 0);
+        prepararLogsXml(documento, perfil, contexto, indice);
+        exportarXml(documento.getDocumentElement(), perfil, contexto, indice, "");
+        return contexto.finalizarXml(texto, documento);
     }
 
-    private void prepareJsonLogs(JsonNode root, JsonNode profile, SanitizationContext ctx, int index) {
-        if (!profile.path("id").asText().equals("SA-HDI-PropostaRequest")) {
+    private void prepararLogsJson(JsonNode raiz, JsonNode perfil, SanitizationContext contexto, int indice) {
+        if (!perfil.path("id").asText().equals("SA-HDI-PropostaRequest")) {
             return;
         }
-        JsonNode logs = root.path("LogWebservice");
+
+        JsonNode logs = raiz.path("LogWebservice");
         if (!logs.isArray() || logs.isEmpty()) {
             return;
         }
-        List<String> values = new ArrayList<>(), sequences = new ArrayList<>();
+
+        List<String> valores = new ArrayList<>(), sequencias = new ArrayList<>();
         for (JsonNode log : logs) {
-            values.add(log.path("Observacao").asText());
-            sequences.add(log.path("NomPrograma").asText());
+            valores.add(log.path("Observacao").asText());
+            sequencias.add(log.path("NomPrograma").asText());
         }
-        prepareBusinessLogs(values, sequences, ctx, index, "LogWebservice.concatenado");
+        prepararLogsDeNegocio(valores, sequencias, contexto, indice, "LogWebservice.concatenado");
     }
 
-    private void prepareXmlLogs(Document doc, JsonNode profile, SanitizationContext ctx, int index) throws Exception {
-        if (!profile.path("id").asText().equals("Speedy-Multicalculo")) {
+    private void prepararLogsXml(Document documento, JsonNode perfil, SanitizationContext contexto,
+            int indice) throws Exception {
+        if (!perfil.path("id").asText().equals("Speedy-Multicalculo")) {
             return;
         }
+
         var xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        var groups = (NodeList) xpath.evaluate("/MULTICALCULO/PRODUTOS/PRODUTO/COMPLEMENTO_PROPOSTA/MENSAGENS_PROPOSTA",
-                doc, javax.xml.xpath.XPathConstants.NODESET);
-        for (int j = 0; j < groups.getLength(); j++) {
-            List<String> values = new ArrayList<>(), sequences = new ArrayList<>();
-            for (Node n = groups.item(j).getFirstChild(); n != null; n = n.getNextSibling()) {
-                if (n instanceof Element e && e.getTagName().equals("MENSAGENS_PROPOSTA")) {
-                    var value = e.getElementsByTagName("CONTEUDO_MSG");
-                    var sequence = e.getElementsByTagName("SEQUENCIAL_MSG");
-                    if (value.getLength() == 0 && sequence.getLength() == 0) {
+        var grupos = (NodeList) xpath.evaluate("/MULTICALCULO/PRODUTOS/PRODUTO/COMPLEMENTO_PROPOSTA/MENSAGENS_PROPOSTA",
+                documento, javax.xml.xpath.XPathConstants.NODESET);
+        for (int indiceInterno = 0; indiceInterno < grupos.getLength(); indiceInterno++) {
+            List<String> valores = new ArrayList<>(), sequencias = new ArrayList<>();
+            for (Node noFilho = grupos.item(indiceInterno).getFirstChild(); noFilho != null; noFilho
+                    = noFilho.getNextSibling()) {
+                if (noFilho instanceof Element elemento && elemento.getTagName().equals("MENSAGENS_PROPOSTA")) {
+                    var valor = elemento.getElementsByTagName("CONTEUDO_MSG");
+                    var sequencia = elemento.getElementsByTagName("SEQUENCIAL_MSG");
+                    if (valor.getLength() == 0 && sequencia.getLength() == 0) {
                         continue;
                     }
-                    if (value.getLength() != 1 || sequence.getLength() != 1) {
+                    if (valor.getLength() != 1 || sequencia.getLength() != 1) {
                         throw new IllegalArgumentException("Registro90 exige sequencia e conteudo inequivocos");
                     }
-                    values.add(value.item(0).getTextContent());
-                    sequences.add("Registro90" + sequence.item(0).getTextContent());
+                    valores.add(valor.item(0).getTextContent());
+                    sequencias.add("Registro90" + sequencia.item(0).getTextContent());
                 }
             }
-            if (!values.isEmpty()) {
-                prepareBusinessLogs(values, sequences, ctx, index, "CONTEUDO_MSG.concatenado[" + j + "]");
+            if (!valores.isEmpty()) {
+                prepararLogsDeNegocio(valores, sequencias, contexto, indice, "CONTEUDO_MSG.concatenado["
+                        + indiceInterno + "]");
             }
         }
     }
 
-    private void prepareBusinessLogs(List<String> values, List<String> sequences, SanitizationContext ctx, int index,
-            String path) {
-        if (values.stream().allMatch(v -> v.isBlank() || v.matches("[0-9]{1,5};{5}[0-9]{1,3}:[0-9.,+-]+:[0-9.,+-]+"))) {
+    private void prepararLogsDeNegocio(List<String> valores, List<String> sequencias, SanitizationContext contexto,
+            int indice,
+            String caminho) {
+        if (valores.stream().allMatch(valor -> valor.isBlank()
+                || valor.matches("[0-9]{1,5};{5}[0-9]{1,3}:[0-9.,+-]+:[0-9.,+-]+"))) {
             return;
         }
-        var fields = StructuredBusinessLog.classify(values, sequences);
-        fields.forEach((key, kind) -> ctx.note(index, path + "." + key, "PRESERVE",
-                kind.equals("RISK_DATE") || kind.equals("RISK_POSTAL_CODE") ? "REVIEWED_RISK_VALUE_PRESERVED"
-                        : "CLASSIFIED_BUSINESS_LOG_" + kind));
-        ctx.approvedBusinessLogValues.addAll(values);
+
+        var campos = StructuredBusinessLog.classificar(valores, sequencias);
+        campos.forEach((chave, tipo) -> contexto.registrarAlteracao(indice, caminho + "." + chave, "PRESERVE",
+                tipo.equals("RISK_DATE") || tipo.equals("RISK_POSTAL_CODE") ? "REVIEWED_RISK_VALUE_PRESERVED"
+                        : "CLASSIFIED_BUSINESS_LOG_" + tipo));
+        contexto.valoresDeLogAprovados.addAll(valores);
     }
 
-    private JsonNode exportJson(JsonNode node, JsonNode profile, SanitizationContext ctx, int index, String schema,
-            String target) {
-        if (node.isObject()) {
-            var object = (ObjectNode) node;
-            var keys = new ArrayList<String>();
-            object.fieldNames().forEachRemaining(keys::add);
-            for (String key : keys) {
-                object.set(key, exportJson(object.get(key), profile, ctx, index,
-                        schema.isEmpty() ? key : schema + "." + key, target.isEmpty() ? key : target + "." + key));
+    private JsonNode exportarJson(JsonNode no, JsonNode perfil, SanitizationContext contexto, int indice, String schema,
+            String alvo) {
+        if (no.isObject()) {
+            var objeto = (ObjectNode) no;
+            var chaves = new ArrayList<String>();
+            objeto.fieldNames().forEachRemaining(chaves::add);
+
+            for (String chave : chaves) {
+                objeto.set(chave, exportarJson(objeto.get(chave), perfil, contexto, indice,
+                        schema.isEmpty() ? chave : schema + "." + chave, alvo.isEmpty() ? chave : alvo + "." + chave));
             }
-            return object;
+
+            return objeto;
         }
-        if (node.isArray()) {
-            var array = (ArrayNode) node;
-            for (int j = 0; j < array.size(); j++) {
-                array.set(j, exportJson(array.get(j), profile, ctx, index, schema + "[]", target + "[" + j + "]"));
+        if (no.isArray()) {
+            var vetor = (ArrayNode) no;
+            for (int indiceInterno = 0; indiceInterno < vetor.size(); indiceInterno++) {
+                vetor.set(indiceInterno, exportarJson(vetor.get(indiceInterno), perfil, contexto, indice, schema
+                        + "[]", alvo + "[" + indiceInterno + "]"));
             }
-            return array;
+
+            return vetor;
         }
-        if (node.isNull()) {
-            return node;
+        if (no.isNull()) {
+            return no;
         }
-        JsonNode field = exports.field(profile, schema);
-        String action = field.path("action").asText(), name = field.path("name").asText();
-        String configured = ctx.rules.action("JSON", profile.path("id").asText(), null, schema, 0);
-        if (configured != null) {
-            ctx.requireSensitive(name, target);
-            action = configured;
+
+        JsonNode campo = contratosDeExportacao.field(perfil, schema);
+        String acao = campo.path("action").asText(), nome = campo.path("name").asText();
+        String configurado = contexto.regrasSensiveis.action("JSON", perfil.path("id").asText(), null, schema, 0);
+        if (configurado != null) {
+            contexto.exigirRegraSensivel(nome, alvo);
+            acao = configurado;
         }
-        if (action.equals("PRESERVE")) {
-            ctx.note(index, target, "PRESERVE", "EXPORT_BUSINESS_FIELD_REQUIRES_REVIEW");
-            return node;
+        if (acao.equals("PRESERVE")) {
+            contexto.registrarAlteracao(indice, alvo, "PRESERVE", "EXPORT_BUSINESS_FIELD_REQUIRES_REVIEW");
+            return no;
         }
-        if (node.isIntegralNumber() && action.equals("PHONE") && field.path("jsonType").asText().equals("integer")) {
-            String replacement = ctx.applyRule(name, node.asText(), 0, index, target, action, configured);
-            if (!replacement.matches("[0-9]{1,18}")) {
+        if (no.isIntegralNumber() && acao.equals("PHONE") && campo.path("jsonType").asText().equals("integer")) {
+            String substituicao = contexto.aplicarRegra(nome, no.asText(), 0, indice, alvo, acao, configurado);
+            if (!substituicao.matches("[0-9]{1,18}")) {
                 throw new IllegalArgumentException("Telefone numerico fora do contrato");
             }
-            return LongNode.valueOf(Long.parseLong(replacement));
+
+            return LongNode.valueOf(Long.parseLong(substituicao));
         }
-        if (!node.isTextual() && !action.equals("CLEAR")) {
-            throw new IllegalArgumentException("Campo pessoal no contrato de exportacao exige texto: " + target);
+        if (!no.isTextual() && !acao.equals("CLEAR")) {
+            throw new IllegalArgumentException("Campo pessoal no contrato de exportacao exige texto: " + alvo);
         }
-        return TextNode.valueOf(ctx.applyRule(name, node.asText(), 0, index, target, action, configured));
+
+        return TextNode.valueOf(contexto.aplicarRegra(nome, no.asText(), 0, indice, alvo, acao, configurado));
     }
 
-    private void exportXml(Element element, JsonNode profile, SanitizationContext ctx, int index, String parent) {
-        String name = element.getLocalName() == null ? element.getTagName() : element.getLocalName(),
-                path = parent.isEmpty() ? name : parent + "." + name;
-        List<Element> children = new ArrayList<>();
-        for (Node n = element.getFirstChild(); n != null;) {
-            Node next = n.getNextSibling();
-            if (n.getNodeType() == Node.COMMENT_NODE || n.getNodeType() == Node.PROCESSING_INSTRUCTION_NODE) {
-            } else if (n instanceof Element e) {
-                children.add(e);
+    private void exportarXml(Element elemento, JsonNode perfil, SanitizationContext contexto, int indice, String pai) {
+        String nome = elemento.getLocalName() == null ? elemento.getTagName() : elemento.getLocalName(),
+                caminho = pai.isEmpty() ? nome : pai + "." + nome;
+        List<Element> filhos = new ArrayList<>();
+
+        for (Node noFilho = elemento.getFirstChild(); noFilho != null;) {
+            Node proximo = noFilho.getNextSibling();
+            if (noFilho.getNodeType() == Node.COMMENT_NODE || noFilho.getNodeType() == Node.PROCESSING_INSTRUCTION_NODE) {
+            } else if (noFilho instanceof Element elementoFilho) {
+                filhos.add(elementoFilho);
             }
-            n = next;
+            noFilho = proximo;
         }
-        if (!children.isEmpty()) {
-            for (Element child : children) {
-                exportXml(child, profile, ctx, index, path);
+        if (!filhos.isEmpty()) {
+            for (Element filho : filhos) {
+                exportarXml(filho, perfil, contexto, indice, caminho);
             }
             return;
         }
-        if (profile.path("containers").has(path) && element.getTextContent().isBlank()) {
+        if (perfil.path("containers").has(caminho) && elemento.getTextContent().isBlank()) {
             return;
         }
-        JsonNode field = exports.field(profile, path);
-        String action = field.path("action").asText();
-        String configured = ctx.rules.action("XML", profile.path("id").asText(), null, path, 0);
-        if (configured == null && action.equals("PRESERVE")) {
-            ctx.note(index, path, "PRESERVE", "EXPORT_BUSINESS_FIELD_REQUIRES_REVIEW");
+
+        JsonNode campo = contratosDeExportacao.field(perfil, caminho);
+        String acao = campo.path("action").asText();
+        String configurado = contexto.regrasSensiveis.action("XML", perfil.path("id").asText(), null, caminho, 0);
+        if (configurado == null && acao.equals("PRESERVE")) {
+            contexto.registrarAlteracao(indice, caminho, "PRESERVE", "EXPORT_BUSINESS_FIELD_REQUIRES_REVIEW");
         }
-        element.setTextContent(ctx.applyRule(field.path("name").asText(), element.getTextContent(), 0, index, path,
-                action, configured));
+        elemento.setTextContent(contexto.aplicarRegra(campo.path("name").asText(), elemento.getTextContent(), 0, indice,
+                caminho,
+                acao, configurado));
     }
 }

@@ -22,11 +22,20 @@ final class WorkspaceData {
 
     static final class Part {
 
-        String id, file, record = "", product = "", proposal = "", proposalKind = "INSURER", policy = "", previous = "",
-                endorsement = "", movement = "ARQUIVO";
-        List<Slot> slots = new ArrayList<>();
-        Set<Integer> lines = new LinkedHashSet<>();
-        Map<String, String> references = new LinkedHashMap<>();
+        String id;
+        String idArquivo;
+        String registro = "";
+        String produto = "";
+
+        String proposta = "";
+        String tipoDaProposta = "INSURER";
+        String apolice = "";
+        String apoliceAnterior = "";
+        String endosso = "";
+        String movimento = "ARQUIVO";
+        List<Slot> posicoes = new ArrayList<>();
+        Set<Integer> linhas = new LinkedHashSet<>();
+        Map<String, String> referencias = new LinkedHashMap<>();
     }
 
     record Analysis(List<Case> cases, List<Part> parts, Map<String, Slot> slots, Map<String, List<Part>> caseParts,

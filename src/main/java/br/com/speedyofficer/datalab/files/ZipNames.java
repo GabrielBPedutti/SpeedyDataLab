@@ -12,58 +12,64 @@ final class ZipNames {
     private ZipNames() {
     }
 
-    static String name(ZipEntry entry) {
-        String original = entry.getName(), result = original;
-        byte[] extra = entry.getExtra();
-        if (extra == null) {
-            return result;
+    static String obterNomeDaEntrada(ZipEntry entrada) {
+        String original = entrada.getName(), resultado = original;
+        byte[] adicional = entrada.getExtra();
+        if (adicional == null) {
+            return resultado;
         }
-        boolean found = false;
-        for (int offset = 0; offset + 4 <= extra.length;) {
-            int type = u16(extra, offset), length = u16(extra, offset + 2);
-            offset += 4;
-            if (length > extra.length - offset) {
+
+        boolean temNomeUnicode = false;
+        for (int deslocamento = 0; deslocamento + 4 <= adicional.length;) {
+            int tipo = lerInteiroSemSinal(adicional, deslocamento), comprimento = lerInteiroSemSinal(adicional,
+                    deslocamento + 2);
+            deslocamento += 4;
+            if (comprimento > adicional.length - deslocamento) {
                 throw new IllegalArgumentException("Metadados ZIP truncados");
             }
-            if (type == 0x7075 && length >= 5 && extra[offset] == 1) {
-                long expected = Integer
-                        .toUnsignedLong(ByteBuffer.wrap(extra, offset + 1, 4).order(ByteOrder.LITTLE_ENDIAN).getInt());
-                if (crc(original, LEGACY) == expected || crc(original, StandardCharsets.UTF_8) == expected) {
+            if (tipo == 0x7075 && comprimento >= 5 && adicional[deslocamento] == 1) {
+                long esperado = Integer
+                        .toUnsignedLong(ByteBuffer.wrap(adicional, deslocamento + 1,
+                            4).order(ByteOrder.LITTLE_ENDIAN).getInt());
+                if (calcularCrc(original, LEGACY) == esperado || calcularCrc(original,
+                        StandardCharsets.UTF_8) == esperado) {
                     String unicode;
                     try {
                         unicode = StandardCharsets.UTF_8.newDecoder()
                                 .onMalformedInput(CodingErrorAction.REPORT)
                                 .onUnmappableCharacter(CodingErrorAction.REPORT)
-                                .decode(ByteBuffer.wrap(extra, offset + 5, length - 5))
+                                .decode(ByteBuffer.wrap(adicional, deslocamento + 5, comprimento - 5))
                                 .toString();
-                    } catch (CharacterCodingException e) {
+                    } catch (CharacterCodingException excecao) {
                         throw new IllegalArgumentException("Nome Unicode ZIP invalido");
                     }
-                    if (found && !result.equals(unicode)) {
+                    if (temNomeUnicode && !resultado.equals(unicode)) {
                         throw new IllegalArgumentException("Nomes Unicode ZIP contraditorios");
                     }
-                    result = unicode;
-                    found = true;
+                    resultado = unicode;
+                    temNomeUnicode = true;
                 }
             }
-            offset += length;
+            deslocamento += comprimento;
         }
-        if (entry.isDirectory() != result.endsWith("/")) {
+        if (entrada.isDirectory() != resultado.endsWith("/")) {
             throw new IllegalArgumentException("Tipo de entrada ZIP contradiz o nome Unicode");
         }
-        return result;
+
+        return resultado;
     }
 
-    private static int u16(byte[] bytes, int offset) {
-        return (bytes[offset] & 255) | ((bytes[offset + 1] & 255) << 8);
+    private static int lerInteiroSemSinal(byte[] bytes, int deslocamento) {
+        return (bytes[deslocamento] & 255) | ((bytes[deslocamento + 1] & 255) << 8);
     }
 
-    private static long crc(String name, Charset charset) {
-        if (!charset.newEncoder().canEncode(name)) {
+    private static long calcularCrc(String nome, Charset codificacao) {
+        if (!codificacao.newEncoder().canEncode(nome)) {
             return -1;
         }
+
         var crc = new CRC32();
-        crc.update(name.getBytes(charset));
+        crc.update(nome.getBytes(codificacao));
         return crc.getValue();
     }
 }

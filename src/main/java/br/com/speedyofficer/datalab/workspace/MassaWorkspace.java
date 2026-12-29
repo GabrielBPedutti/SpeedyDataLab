@@ -52,28 +52,28 @@ public final class MassaWorkspace {
     public record ExportResult(String name, String contentBase64, List<File> files, List<String> warnings) {
     }
 
-    private final WorkspaceLoader loader;
-    private final WorkspaceExporter exporter;
+    private final WorkspaceLoader carregadorDeMassa;
+    private final WorkspaceExporter exportadorDeMassa;
 
-    public MassaWorkspace(Catalog catalog) {
-        var analyzer = new WorkspaceAnalyzer(catalog);
-        this.loader = new WorkspaceLoader(catalog, analyzer);
-        this.exporter = new WorkspaceExporter(catalog, analyzer);
+    public MassaWorkspace(Catalog catalogo) {
+        var analisador = new WorkspaceAnalyzer(catalogo);
+        this.carregadorDeMassa = new WorkspaceLoader(catalogo, analisador);
+        this.exportadorDeMassa = new WorkspaceExporter(catalogo, analisador);
     }
 
     public Workspace resolveContext(Workspace workspace, String product) {
-        return loader.resolveContext(workspace, product);
+        return carregadorDeMassa.resolverContexto(workspace, product);
     }
 
     public Workspace load(ScenarioImport.Request request) {
-        return loader.load(request);
+        return carregadorDeMassa.carregar(request);
     }
 
     public ZipReview reviewZip(ZipSanitizer.Request request) {
-        return loader.reviewZip(request);
+        return carregadorDeMassa.revisarZip(request);
     }
 
     public ExportResult export(ExportRequest request) {
-        return exporter.export(request);
+        return exportadorDeMassa.exportarMassa(request);
     }
 }

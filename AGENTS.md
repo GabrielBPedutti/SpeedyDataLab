@@ -8,6 +8,13 @@ O projeto é uma aplicação local para geração, inspeção e sanitização de
 - Não procure credenciais ou configurações de conexão, não execute consultas em bancos dos produtos e não altere dados sem autorização explícita para a operação. Não exponha segredos ou valores pessoais em relatórios, testes ou mensagens de erro.
 - Preserve as mudanças locais dos demais desenvolvedores. Ao delegar trabalho, informe os mesmos limites de acesso, de edição e de Git aos subagentes.
 
+## Continuidade local (opcional)
+
+- Ao retomar o projeto, leia `docs/CONTEXT.md` e `docs/ROADMAP.md` se existirem. A ausência desses arquivos não bloqueia o trabalho. Não os crie automaticamente nem os inclua em commits ou pacotes.
+- Ao concluir uma tarefa, atualize apenas o que mudou. Em `CONTEXT.md`, registre decisões duradouras, restrições e fontes. Separe hipóteses de fatos confirmados.
+- Em `ROADMAP.md`, registre o marco verificado, o escopo dos testes e seus resultados, pendências, próxima ação e critérios de aceite. Distinga planos de entregas e resultados históricos de novas execuções.
+- Preserve anotações locais. Não copie dados pessoais, payloads, segredos ou configurações. Em tarefas somente de leitura, informe eventuais atualizações necessárias sem editar os arquivos.
+
 ## Antes de integrar
 
 - Leia `docs/API.md`: contratos, exemplos, efeitos locais, erros e limites.
@@ -72,6 +79,10 @@ Consulte [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para o mapa de classes, fl
 - Em `scenario`, identifique os passos em `ScenarioNames` e monte os vínculos em `ScenarioAssembler`. Em `generation`, deixe a escolha do fluxo em `Generator` e a escrita posicional em `BatchPayloadWriter`.
 
 ### Convenções para novas alterações
+
+- Aplique o padrão de legibilidade da Speedy ao código mantido pela equipe, incluindo frontend, backend, testes e scripts. Dê nomes descritivos em português a funções, variáveis e parâmetros. Prefira verbos para ações e nomes que indiquem o papel de cada dado. Use prefixos convencionais como `is`, `has`, `get` e `set` quando ajudarem a leitura (por exemplo, `isValido` em vez de `ehValido`).
+- Evite nomes de uma ou duas letras, salvo convenções claras como `id` ou índices de laços simples. Preserve nomes exigidos por bibliotecas, contratos públicos, campos serializados, nomes de parâmetros externos e siglas do domínio.
+- Separe grupos de instruções relacionados por uma linha em branco. Quebre expressões longas em pontos naturais e extraia uma função quando o nome puder explicar uma regra complexa. Mantenha expressões curtas juntas. Comente em português decisões pouco óbvias, restrições de integração e casos especiais, sem repetir a instrução.
 
 - Distribua os endpoints sob /api entre CatalogController, ImportController, WorkspaceController, SanitizationController, GenerationController, BundleController, CampaignController e ExecutionController. Centralize erros HTTP em ApiExceptionHandler e mantenha o acesso ao histórico em storage.ExecutionHistory.
 - Ao alterar rotas ou respostas de erro, atualize docs/API.md, ApiSurfaceTest e ApiMvcTest. Use dados fictícios e colaboradores simulados nos testes HTTP.

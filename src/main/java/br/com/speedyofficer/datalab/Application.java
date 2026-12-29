@@ -20,21 +20,21 @@ public class Application {
             Cli.main(args);
             return;
         }
-        SpringApplication.run(Application.class, withPublicDefaults(args));
+        SpringApplication.run(Application.class, aplicarPadroesDeInicializacao(args));
     }
 
-    static String[] withPublicDefaults(String[] args) {
-        List<String> options = new ArrayList<>(Arrays.asList(args));
-        addDefault(options, "server.port", "SERVER_PORT", "8096");
-        addDefault(options, "spring.application.name", "SPRING_APPLICATION_NAME", "SpeedyDataLab");
-        return options.toArray(String[]::new);
+    static String[] aplicarPadroesDeInicializacao(String[] argumentos) {
+        List<String> opcoes = new ArrayList<>(Arrays.asList(argumentos));
+        adicionarPadrao(opcoes, "server.port", "SERVER_PORT", "8096");
+        adicionarPadrao(opcoes, "spring.application.name", "SPRING_APPLICATION_NAME", "SpeedyDataLab");
+        return opcoes.toArray(String[]::new);
     }
 
-    private static void addDefault(List<String> options, String property, String environment, String value) {
-        String option = "--" + property;
-        if (options.stream().noneMatch(arg -> arg.equals(option) || arg.startsWith(option + "="))
-                && System.getProperty(property) == null && System.getenv(environment) == null) {
-            options.add(option + "=" + value);
+    private static void adicionarPadrao(List<String> opcoes, String propriedade, String ambiente, String valor) {
+        String opcao = "--" + propriedade;
+        if (opcoes.stream().noneMatch(argumento -> argumento.equals(opcao) || argumento.startsWith(opcao + "="))
+                && System.getProperty(propriedade) == null && System.getenv(ambiente) == null) {
+            opcoes.add(opcao + "=" + valor);
         }
     }
 

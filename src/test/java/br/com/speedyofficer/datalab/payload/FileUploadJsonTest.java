@@ -12,11 +12,11 @@ class FileUploadJsonTest {
 
     @Test
     void acceptsLargeFileEnvelopesWithoutChangingOrdinaryParserLimits() {
-        int ordinaryLimit = Catalog.JSON.getFactory().streamReadConstraints().getMaxStringLength();
-        String content = "A".repeat(ordinaryLimit + 1);
-        Upload upload = FileUploadJson.read("{\"contentBase64\":\"" + content + "\"}", Upload.class);
-        assertEquals(content.length(), upload.contentBase64().length());
-        assertEquals(ordinaryLimit, Catalog.JSON.getFactory().streamReadConstraints().getMaxStringLength());
+        int limiteNormal = Catalog.JSON.getFactory().streamReadConstraints().getMaxStringLength();
+        String conteudo = "A".repeat(limiteNormal + 1);
+        Upload envio = FileUploadJson.read("{\"contentBase64\":\"" + conteudo + "\"}", Upload.class);
+        assertEquals(conteudo.length(), envio.contentBase64().length());
+        assertEquals(limiteNormal, Catalog.JSON.getFactory().streamReadConstraints().getMaxStringLength());
         assertThrows(IllegalArgumentException.class, () -> FileUploadJson.read("{", Upload.class));
     }
 }

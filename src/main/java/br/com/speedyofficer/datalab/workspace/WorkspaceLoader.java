@@ -22,235 +22,271 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.archive;
-import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.error;
-import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.manifestPayloads;
+import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.montarArquivoZip;
+import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.erroDeValidacao;
+import static br.com.speedyofficer.datalab.workspace.WorkspaceContent.obterConteudosDoManifesto;
 
 final class WorkspaceLoader {
 
-    private final Catalog catalog;
-    private final WorkspaceAnalyzer analyzer;
+    private final Catalog catalogoDeContratos;
+    private final WorkspaceAnalyzer analisadorDeMassa;
 
-    WorkspaceLoader(Catalog catalog, WorkspaceAnalyzer analyzer) {
-        this.catalog = catalog;
-        this.analyzer = analyzer;
+    WorkspaceLoader(Catalog catalogo, WorkspaceAnalyzer analisador) {
+        this.catalogoDeContratos = catalogo;
+        this.analisadorDeMassa = analisador;
     }
 
-    Workspace resolveContext(Workspace workspace, String product) {
-        if (workspace == null || !catalog.hash().equals(workspace.catalogHash())) {
-            throw error("Carregue a massa com o catalogo atual");
+    Workspace resolverContexto(Workspace massa, String produto) {
+        if (massa == null || !catalogoDeContratos.hash().equals(massa.catalogHash())) {
+            throw erroDeValidacao("Carregue a massa com o catalogo atual");
         }
-        JsonNode capability = catalog.product(product);
-        Analysis prior = analyzer.analyze(workspace.files(), workspace.productContext());
-        if (prior.parts().stream().anyMatch(p -> p.product.isBlank() && p.movement.equals("VISTORIA"))) {
-            boolean supports = false;
-            for (JsonNode movement : capability.path("movements")) {
-                if (movement.asText().equals("VISTORIA")) {
-                    supports = true;
+
+        JsonNode capacidade = catalogoDeContratos.product(produto);
+        Analysis anterior = analisadorDeMassa.analisarMassa(massa.files(), massa.productContext());
+        if (anterior.parts().stream().anyMatch(parte -> parte.produto.isBlank() && parte.movimento.equals("VISTORIA"))) {
+            boolean suporta = false;
+            for (JsonNode movimento : capacidade.path("movements")) {
+                if (movimento.asText().equals("VISTORIA")) {
+                    suporta = true;
                 }
             }
-            if (!supports) {
-                throw error("O produto escolhido nao suporta vistoria JSON");
+            if (!suporta) {
+                throw erroDeValidacao("O produto escolhido nao suporta vistoria JSON");
             }
         }
-        var analysis = analyzer.analyze(workspace.files(), product);
-        var warnings = new ArrayList<>(workspace.warnings());
-        warnings.removeIf(w -> w.equals(
+
+        var analise = analisadorDeMassa.analisarMassa(massa.files(), produto);
+        var avisos = new ArrayList<>(massa.warnings());
+        avisos.removeIf(aviso -> aviso.equals(
                 "Produto nao identificado em parte da massa. Selecione o produto ao carregar arquivos sem seguradora."));
-        if (analysis.parts().stream().anyMatch(p -> p.product.isBlank())) {
-            warnings.add(
+        if (analise.parts().stream().anyMatch(parte -> parte.produto.isBlank())) {
+            avisos.add(
                     "Produto nao identificado em parte da massa. Selecione o produto ao carregar arquivos sem seguradora.");
         }
-        return new Workspace(workspace.files(), analysis.cases(), List.copyOf(warnings), workspace.report(),
-                workspace.catalogHash(), product);
+
+        return new Workspace(massa.files(), analise.cases(), List.copyOf(avisos), massa.report(),
+                massa.catalogHash(), produto);
     }
 
-    ZipReview reviewZip(ZipSanitizer.Request request) {
-        if (request == null || !request.preservePaths() || request.copyUnsupported()
-                || (request.preserveFields() != null && !request.preserveFields().isEmpty())
-                || (request.preserveFieldPaths() != null && !request.preserveFieldPaths().isEmpty())
-                || (request.documentTypes() != null && !request.documentTypes().isEmpty())) {
-            throw error("A revisao exige um ZIP completo com caminhos preservados e sem excecoes de sanitizacao");
+    ZipReview revisarZip(ZipSanitizer.Request requisicao) {
+        if (requisicao == null || !requisicao.preservePaths() || requisicao.copyUnsupported()
+                || (requisicao.preserveFields() != null && !requisicao.preserveFields().isEmpty())
+                || (requisicao.preserveFieldPaths() != null && !requisicao.preserveFieldPaths().isEmpty())
+                || (requisicao.documentTypes() != null && !requisicao.documentTypes().isEmpty())) {
+            throw erroDeValidacao("A revisao exige um ZIP completo com caminhos preservados e sem excecoes de sanitizacao");
         }
-        if (request.entries() != null && request.entries().stream().anyMatch(c -> c == null || c.exclude()
-                || c.format() != null || c.encoding() != null || c.contract() != null || c.layout() != null)) {
-            throw error("A revisao aceita apenas escolhas de projeto por entrada");
+        if (requisicao.entries() != null && requisicao.entries().stream().anyMatch(escolha -> escolha == null
+                || escolha.exclude()
+                || escolha.format() != null || escolha.encoding() != null || escolha.contract() != null
+                    || escolha.layout() != null)) {
+            throw erroDeValidacao("A revisao aceita apenas escolhas de projeto por entrada");
         }
-        var service = new ZipSanitizer(catalog);
-        var inventory = service.inspect(new ZipSanitizer.InspectRequest(request.contentBase64()));
-        for (var entry : inventory.entries()) {
-            if (entry.candidates().size() > 1) {
-                throw error("Entrada " + entry.index() + ": contrato ou layout ambiguo");
+
+        var servico = new ZipSanitizer(catalogoDeContratos);
+        var inventario = servico.inspect(new ZipSanitizer.InspectRequest(requisicao.contentBase64()));
+
+        for (var entrada : inventario.entries()) {
+            if (entrada.candidates().size() > 1) {
+                throw erroDeValidacao("Entrada " + entrada.index() + ": contrato ou layout ambiguo");
             }
-            if (entry.format().equals("BATCH") && entry.diagnostic() != null) {
-                throw error("Entrada " + entry.index() + ": " + entry.diagnostic());
+            if (entrada.format().equals("BATCH") && entrada.diagnostic() != null) {
+                throw erroDeValidacao("Entrada " + entrada.index() + ": " + entrada.diagnostic());
             }
         }
-        var result = service.sanitize(request);
-        if (result.partial() || result.entries().size() != inventory.entries().size()
-                || result.entries().stream().anyMatch(d -> !Set.of("SANITIZED", "EMPTY").contains(d.action()))) {
-            throw error("A revisao exige o ZIP sanitizado completo");
+
+        var resultado = servico.sanitize(requisicao);
+        if (resultado.partial() || resultado.entries().size() != inventario.entries().size()
+                || resultado.entries().stream().anyMatch(decisao -> !Set.of("SANITIZED", "EMPTY")
+                    .contains(decisao.action()))) {
+            throw erroDeValidacao("A revisao exige o ZIP sanitizado completo");
         }
-        var payloads = ZipSanitizer.readEntries(result.contentBase64());
-        var files = new ArrayList<File>();
-        for (var decision : result.entries()) {
-            var entry = inventory.entries().get(decision.index() - 1);
-            byte[] bytes = payloads.get(decision.outputPath());
+
+        var payloads = ZipSanitizer.readEntries(resultado.contentBase64());
+        var arquivos = new ArrayList<File>();
+
+        for (var decisaoDaEntrada : resultado.entries()) {
+            var entrada = inventario.entries().get(decisaoDaEntrada.index() - 1);
+            byte[] bytes = payloads.get(decisaoDaEntrada.outputPath());
             if (bytes == null) {
-                throw error("Entrada " + decision.index() + ": arquivo ausente no ZIP sanitizado");
+                throw erroDeValidacao("Entrada " + decisaoDaEntrada.index() + ": arquivo ausente no ZIP sanitizado");
             }
-            files.add(new File("arquivo-" + entry.index(), decision.outputPath(), entry.format(), entry.encoding(),
-                    entry.contract(), entry.layout(), Base64.getEncoder().encodeToString(bytes)));
+            arquivos.add(new File("arquivo-" + entrada.index(), decisaoDaEntrada.outputPath(), entrada.format(),
+                    entrada.encoding(),
+                    entrada.contract(), entrada.layout(), Base64.getEncoder().encodeToString(bytes)));
         }
-        var workspace = workspace(files, null, result.warnings(), result.report(), false);
-        return new ZipReview(result, workspace);
+
+        var massa = montarMassa(arquivos, null, resultado.warnings(), resultado.report(), false);
+        return new ZipReview(resultado, massa);
     }
 
-    Workspace load(ScenarioImport.Request request) {
-        if (request == null || (request.files() != null) == (request.zipBase64() != null)) {
-            throw error("Selecione arquivos ou um ZIP");
+    Workspace carregar(ScenarioImport.Request requisicao) {
+        if (requisicao == null || (requisicao.files() != null) == (requisicao.zipBase64() != null)) {
+            throw erroDeValidacao("Selecione arquivos ou um ZIP");
         }
-        if (request.product() != null) {
-            catalog.product(request.product());
+        if (requisicao.product() != null) {
+            catalogoDeContratos.product(requisicao.product());
         }
-        String productContext = request.product();
-        LinkedHashMap<String, byte[]> raw = new LinkedHashMap<>();
-        Map<String, String> manifestLayouts = new HashMap<>();
-        if (request.zipBase64() != null) {
-            raw.putAll(ZipSanitizer.readEntries(request.zipBase64()));
+
+        String contextoProduto = requisicao.product();
+        LinkedHashMap<String, byte[]> bruto = new LinkedHashMap<>();
+        Map<String, String> layoutsManifesto = new HashMap<>();
+        if (requisicao.zipBase64() != null) {
+            bruto.putAll(ZipSanitizer.readEntries(requisicao.zipBase64()));
         } else {
-            int i = 0;
-            for (var f : request.files()) {
-                String name = f.name() == null ? "arquivo-" + (++i) : f.name();
-                if (raw.put(name, Base64.getDecoder().decode(f.contentBase64())) != null) {
-                    throw error("Nome de arquivo repetido");
+            int indice = 0;
+            for (var entradaArquivo : requisicao.files()) {
+                String nome = entradaArquivo.name() == null ? "arquivo-" + (++indice) : entradaArquivo.name();
+                if (bruto.put(nome, Base64.getDecoder().decode(entradaArquivo.contentBase64())) != null) {
+                    throw erroDeValidacao("Nome de arquivo repetido");
                 }
             }
         }
-        if (raw.containsKey("manifest.json")) {
-            if (request.selectedEntries() != null || request.entries() != null) {
-                throw error("ZIP de cenario nao aceita selecao parcial pelo manifesto");
+        if (bruto.containsKey("manifest.json")) {
+            if (requisicao.selectedEntries() != null || requisicao.entries() != null) {
+                throw erroDeValidacao("ZIP de cenario nao aceita selecao parcial pelo manifesto");
             }
+
             try {
-                JsonNode manifest = Catalog.JSON.readTree(raw.get("manifest.json"));
-                String manifestProduct = manifest.path("spec").path("product").asText();
-                catalog.product(manifestProduct);
-                if (productContext != null && !productContext.equals(manifestProduct)) {
-                    throw error("Produto contradiz o manifesto");
+                JsonNode manifesto = Catalog.JSON.readTree(bruto.get("manifest.json"));
+                String produtoManifesto = manifesto.path("spec").path("product").asText();
+                catalogoDeContratos.product(produtoManifesto);
+                if (contextoProduto != null && !contextoProduto.equals(produtoManifesto)) {
+                    throw erroDeValidacao("Produto contradiz o manifesto");
                 }
-                productContext = manifestProduct;
-                for (JsonNode a : manifest.path("artifacts")) {
-                    if (a.path("format").asText().equals("BATCH")) {
-                        manifestLayouts.put("payloads/" + a.path("name").asText(), catalog.layoutFor(manifestProduct,
-                                a.path("movement").asText(), a.path("direction").asText()));
+                contextoProduto = produtoManifesto;
+                for (JsonNode noJson : manifesto.path("artifacts")) {
+                    if (noJson.path("format").asText().equals("BATCH")) {
+                        layoutsManifesto.put("payloads/" + noJson.path("name").asText(),
+                                catalogoDeContratos.layoutFor(produtoManifesto,
+                                noJson.path("movement").asText(), noJson.path("direction").asText()));
                     }
                 }
-                raw = manifestPayloads(raw, manifest);
-            } catch (IOException e) {
-                throw error("Manifesto invalido");
+                bruto = obterConteudosDoManifesto(bruto, manifesto);
+            } catch (IOException excecao) {
+                throw erroDeValidacao("Manifesto invalido");
             }
         }
-        String archive = archive(raw);
-        var service = new ZipSanitizer(catalog);
-        var inventory = service.inspect(new ZipSanitizer.InspectRequest(archive));
-        Set<Integer> selected = request.selectedEntries() == null ? null : new HashSet<>(request.selectedEntries());
-        if (selected != null && (!request.excludeOthers() || selected.isEmpty()
-                || selected.size() != request.selectedEntries().size()
-                || selected.stream().anyMatch(i -> i == null || i < 1 || i > inventory.entries().size()))) {
-            throw error("Selecao de arquivos invalida");
+
+        String arquivoCompactado = montarArquivoZip(bruto);
+        var servico = new ZipSanitizer(catalogoDeContratos);
+        var inventario = servico.inspect(new ZipSanitizer.InspectRequest(arquivoCompactado));
+        Set<Integer> selecionado = requisicao.selectedEntries() == null ? null
+                : new HashSet<>(requisicao.selectedEntries());
+        if (selecionado != null && (!requisicao.excludeOthers() || selecionado.isEmpty()
+                || selecionado.size() != requisicao.selectedEntries().size()
+                || selecionado.stream().anyMatch(indice -> indice == null || indice < 1
+                    || indice > inventario.entries().size()))) {
+            throw erroDeValidacao("Selecao de arquivos invalida");
         }
-        Map<Integer, ZipSanitizer.Choice> choices = new HashMap<>();
-        if (request.entries() != null) {
-            for (var c : request.entries()) {
-                if (c == null || c.index() < 1 || c.index() > inventory.entries().size()
-                        || selected != null && !selected.contains(c.index()) || choices.put(c.index(), c) != null) {
-                    throw error("Selecao de contrato invalida ou repetida");
+
+        Map<Integer, ZipSanitizer.Choice> escolhas = new HashMap<>();
+        if (requisicao.entries() != null) {
+            for (var escolha : requisicao.entries()) {
+                if (escolha == null || escolha.index() < 1 || escolha.index() > inventario.entries().size()
+                        || selecionado != null && !selecionado.contains(escolha.index()) || escolhas
+                            .put(escolha.index(), escolha) != null) {
+                    throw erroDeValidacao("Selecao de contrato invalida ou repetida");
                 }
             }
         }
-        var inputs = new ArrayList<Sanitizer.Input>();
-        var metadata = new ArrayList<ZipSanitizer.Entry>();
-        var names = new ArrayList<String>();
-        var empty = new ArrayList<File>();
-        for (var e : inventory.entries()) {
-            if (selected != null && !selected.contains(e.index())) {
+
+        var entradas = new ArrayList<Sanitizer.Input>();
+        var metadados = new ArrayList<ZipSanitizer.Entry>();
+        var nomes = new ArrayList<String>();
+        var vazio = new ArrayList<File>();
+
+        for (var entrada : inventario.entries()) {
+            if (selecionado != null && !selecionado.contains(entrada.index())) {
                 continue;
             }
-            byte[] bytes = raw.get(e.path());
-            if (e.format().equals("EMPTY")) {
-                empty.add(new File("arquivo-" + e.index(), e.path(), "EMPTY", e.encoding(), null, null,
+
+            byte[] bytes = bruto.get(entrada.path());
+            if (entrada.format().equals("EMPTY")) {
+                vazio.add(new File("arquivo-" + entrada.index(), entrada.path(), "EMPTY", entrada.encoding(), null, null,
                         Base64.getEncoder().encodeToString(bytes)));
                 continue;
             }
-            var choice = choices.get(e.index());
-            if (choice != null && choice.contract() == null && choice.layout() == null) {
-                choice = null;
+
+            var escolhaDaEntrada = escolhas.get(entrada.index());
+            if (escolhaDaEntrada != null && escolhaDaEntrada.contract() == null && escolhaDaEntrada.layout() == null) {
+                escolhaDaEntrada = null;
             }
-            String expected = manifestLayouts.get(e.path());
-            if (choice == null && expected != null && e.candidates().contains(expected)) {
-                choice = new ZipSanitizer.Choice(e.index(), e.format(), e.encoding(), null, expected, false);
+
+            String esperado = layoutsManifesto.get(entrada.path());
+            if (escolhaDaEntrada == null && esperado != null && entrada.candidates().contains(esperado)) {
+                escolhaDaEntrada = new ZipSanitizer.Choice(entrada.index(), entrada.format(), entrada.encoding(),
+                        null, esperado, false);
             }
-            String contract = choice == null ? e.contract() : choice.contract(),
-                    layout = choice == null ? e.layout() : choice.layout();
-            if (choice != null) {
-                String candidate = e.format().equals("BATCH") ? layout : contract;
-                if (candidate == null || !e.candidates().contains(candidate)) {
-                    throw error("Contrato fora dos candidatos do arquivo " + e.index());
+
+            String contrato = escolhaDaEntrada == null ? entrada.contract() : escolhaDaEntrada.contract(),
+                    layout = escolhaDaEntrada == null ? entrada.layout() : escolhaDaEntrada.layout();
+            if (escolhaDaEntrada != null) {
+                String candidato = entrada.format().equals("BATCH") ? layout : contrato;
+                if (candidato == null || !entrada.candidates().contains(candidato)) {
+                    throw erroDeValidacao("Contrato fora dos candidatos do arquivo " + entrada.index());
                 }
             }
-            if (choice == null && e.candidates().size() > 1) {
-                throw error("Selecione o contrato do arquivo " + e.index());
+            if (escolhaDaEntrada == null && entrada.candidates().size() > 1) {
+                throw erroDeValidacao("Selecione o contrato do arquivo " + entrada.index());
             }
-            if (e.encoding() == null || !Set.of("XML", "JSON", "BATCH", "TEXT").contains(e.format())) {
-                throw error("Arquivo " + e.index() + ": formato ou encoding sem suporte");
+            if (entrada.encoding() == null || !Set.of("XML", "JSON", "BATCH", "TEXT").contains(entrada.format())) {
+                throw erroDeValidacao("Arquivo " + entrada.index() + ": formato ou encoding sem suporte");
             }
-            String ruleProject = productContext != null && productContext.startsWith("AC") ? productContext : null;
-            inputs.add(new Sanitizer.Input(e.format(), contract, layout, e.encoding(),
-                    Base64.getEncoder().encodeToString(bytes), ruleProject));
-            metadata.add(e);
-            names.add(e.path());
+
+            String projetoRegra = contextoProduto != null && contextoProduto.startsWith("AC") ? contextoProduto : null;
+            entradas.add(new Sanitizer.Input(entrada.format(), contrato, layout, entrada.encoding(),
+                    Base64.getEncoder().encodeToString(bytes), projetoRegra));
+            metadados.add(entrada);
+            nomes.add(entrada.path());
         }
-        if (inputs.isEmpty() && empty.isEmpty()) {
-            throw error("Selecione arquivos");
+        if (entradas.isEmpty() && vazio.isEmpty()) {
+            throw erroDeValidacao("Selecione arquivos");
         }
-        var sanitized = inputs.isEmpty() ? new Sanitizer.Result(List.of(), List.of(), List.of())
-                : new Sanitizer(catalog).sanitize(new Sanitizer.Request(inputs, null));
-        var files = new ArrayList<File>();
-        for (int i = 0; i < inputs.size(); i++) {
-            var in = inputs.get(i);
-            var out = sanitized.files().get(i);
-            files.add(new File("arquivo-" + metadata.get(i).index(), names.get(i), in.format(), in.encoding(),
-                    in.contract(), in.layout(), out.contentBase64()));
+
+        var sanitizado = entradas.isEmpty() ? new Sanitizer.Result(List.of(), List.of(), List.of())
+                : new Sanitizer(catalogoDeContratos).sanitize(new Sanitizer.Request(entradas, null));
+        var arquivos = new ArrayList<File>();
+
+        for (int indice = 0; indice < entradas.size(); indice++) {
+            var entradaOriginal = entradas.get(indice);
+            var saida = sanitizado.files().get(indice);
+            arquivos.add(new File("arquivo-" + metadados.get(indice).index(), nomes.get(indice),
+                    entradaOriginal.format(), entradaOriginal.encoding(),
+                    entradaOriginal.contract(), entradaOriginal.layout(), saida.contentBase64()));
         }
-        files.addAll(empty);
-        files.sort(Comparator.comparingInt(f -> Integer.parseInt(f.id().substring(8))));
-        var report = sanitized.report()
+        arquivos.addAll(vazio);
+        arquivos.sort(Comparator.comparingInt(arquivo -> Integer.parseInt(arquivo.id().substring(8))));
+        var relatorio = sanitizado.report()
                 .stream()
-                .map(c -> new Sanitizer.Change(metadata.get(c.file() - 1).index(), c.field(), c.action(), c.reason()))
+                .map(alteracao -> new Sanitizer.Change(metadados.get(alteracao.file() - 1).index(), alteracao.field(),
+                    alteracao.action(), alteracao.reason()))
                 .toList();
-        return workspace(files, productContext, sanitized.warnings(), report,
-                selected != null && selected.size() < inventory.entries().size());
+        return montarMassa(arquivos, contextoProduto, sanitizado.warnings(), relatorio,
+                selecionado != null && selecionado.size() < inventario.entries().size());
     }
 
-    private Workspace workspace(List<File> files, String productContext, List<String> sanitizerWarnings,
-            List<Sanitizer.Change> report, boolean partial) {
-        var analysis = analyzer.analyze(files, productContext);
-        var warnings = new ArrayList<>(sanitizerWarnings);
-        if (analysis.parts().stream().anyMatch(p -> p.product.isBlank())) {
-            warnings.add(
+    private Workspace montarMassa(List<File> arquivos, String contextoProduto, List<String> avisosSanitizador,
+            List<Sanitizer.Change> relatorio, boolean parcial) {
+        var analise = analisadorDeMassa.analisarMassa(arquivos, contextoProduto);
+        var avisos = new ArrayList<>(avisosSanitizador);
+        if (analise.parts().stream().anyMatch(parte -> parte.produto.isBlank())) {
+            avisos.add(
                     "Produto nao identificado em parte da massa. Selecione o produto ao carregar arquivos sem seguradora.");
         }
-        long unknown = analysis.parts()
+
+        long desconhecido = analise.parts()
                 .stream()
-                .filter(p -> p.movement.equals("ARQUIVO") && !p.lines.isEmpty())
+                .filter(parte -> parte.movimento.equals("ARQUIVO") && !parte.linhas.isEmpty())
                 .count();
-        if (unknown > 0) {
-            warnings.add(unknown + " trecho(s) posicionais sem movimento identificado.");
+        if (desconhecido > 0) {
+            avisos.add(desconhecido + " trecho(s) posicionais sem movimento identificado.");
         }
-        if (partial) {
-            warnings.add("Arquivos excluidos na selecao nao fazem parte desta massa.");
+        if (parcial) {
+            avisos.add("Arquivos excluidos na selecao nao fazem parte desta massa.");
         }
-        return new Workspace(List.copyOf(files), analysis.cases(), List.copyOf(warnings), report, catalog.hash(),
-                productContext);
+
+        return new Workspace(List.copyOf(arquivos), analise.cases(), List.copyOf(avisos), relatorio,
+                catalogoDeContratos.hash(),
+                contextoProduto);
     }
 }

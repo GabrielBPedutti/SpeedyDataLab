@@ -10,88 +10,106 @@ final class WorkspaceFieldPresentation {
     private WorkspaceFieldPresentation() {
     }
 
-    static String normal(String name) {
-        return Synthetic.normalized(name).replaceAll("[^a-z0-9]", "").replaceFirst("[0-9]{2}$", "");
+    static String normalizarNomeDoCampo(String nome) {
+        return Synthetic.normalized(nome).replaceAll("[^a-z0-9]", "").replaceFirst("[0-9]{2}$", "");
     }
 
-    static boolean visible(String name, String path) {
-        String n = normal(name);
-        return !normal(path).contains("autenticacao")
-                && !n.matches(".*(?:filler|ignorar|autenticacao|password|senha|token).*")
+    static boolean isVisivel(String nome, String caminho) {
+        String nomeNormalizado = normalizarNomeDoCampo(nome);
+        return !normalizarNomeDoCampo(caminho).contains("autenticacao")
+                && !nomeNormalizado.matches(".*(?:filler|ignorar|autenticacao|password|senha|token).*")
                 && !Set.of("fill", "login", "usuario", "username", "tiporegistro", "tipoderegistro", "webservice",
-                        "url", "xmlentrada", "xmlsaida").contains(n)
-                && !n.contains("sequencial") && !(n.contains("quantidade") && n.contains("registro"));
+                        "url", "xmlentrada", "xmlsaida").contains(nomeNormalizado)
+                && !nomeNormalizado.contains("sequencial") && !(nomeNormalizado.contains("quantidade")
+                    && nomeNormalizado.contains("registro"));
     }
 
-    static boolean editable(String name) {
-        String n = normal(name);
-        return visible(name, "") && (!n.contains("susep") || n.contains("corretor"))
-                && !Set.of("codigoseguradora", "codigodaseguradora").contains(n);
+    static boolean isEditavel(String nome) {
+        String nomeNormalizado = normalizarNomeDoCampo(nome);
+        return isVisivel(nome, "") && (!nomeNormalizado.contains("susep") || nomeNormalizado.contains("corretor"))
+                && !Set.of("codigoseguradora", "codigodaseguradora").contains(nomeNormalizado);
     }
 
-    static String subject(String name, String path) {
-        String n = normal(name), p = normal(path);
-        String record = path.matches(".*\\.(?:CL|CT|IT|CD|CC|CR|P2|C4)\\..*")
-                ? path.replaceFirst(".*\\.(CL|CT|IT|CD|CC|CR|P2|C4)\\..*", "$1")
+    static String obterAssunto(String nome, String caminho) {
+        String nomeNormalizado = normalizarNomeDoCampo(nome), caminhoNormalizado = normalizarNomeDoCampo(caminho);
+        String registro = caminho.matches(".*\\.(?:CL|CT|IT|CD|CC|CR|P2|C4)\\..*")
+                ? caminho.replaceFirst(".*\\.(CL|CT|IT|CD|CC|CR|P2|C4)\\..*", "$1")
                 : "";
-        if (n.contains("corretor") || n.contains("comissao") || p.contains("registro28") || record.equals("C4")) {
+        if (nomeNormalizado.contains("corretor") || nomeNormalizado.contains("comissao") || caminhoNormalizado
+                .contains("registro28") || registro.equals("C4")) {
             return "Corretor";
         }
-        if (n.contains("condutor") || n.contains("motorista") || p.contains("registro26") || record.equals("CD")) {
+        if (nomeNormalizado.contains("condutor") || nomeNormalizado.contains("motorista") || caminhoNormalizado
+                .contains("registro26") || registro.equals("CD")) {
             return "Condutores";
         }
-        if (n.contains("cobertura") || n.contains("franquia") || n.contains("importanciasegurada")
-                || p.contains("registro50") || record.equals("CC")) {
+        if (nomeNormalizado.contains("cobertura") || nomeNormalizado.contains("franquia") || nomeNormalizado
+                .contains("importanciasegurada")
+                || caminhoNormalizado.contains("registro50") || registro.equals("CC")) {
             return "Coberturas";
         }
-        if (n.contains("parcela") || n.contains("pagamento") || n.contains("vencimento") || n.contains("premio")
-                || n.contains("iof") || n.contains("banco") || n.contains("agencia") || n.contains("conta")
-                || n.contains("cartao") || Set.of("CR", "P2").contains(record)) {
+        if (nomeNormalizado.contains("parcela") || nomeNormalizado.contains("pagamento") || nomeNormalizado
+                .contains("vencimento") || nomeNormalizado.contains("premio")
+                || nomeNormalizado.contains("iof") || nomeNormalizado.contains("banco") || nomeNormalizado
+                    .contains("agencia") || nomeNormalizado.contains("conta")
+                || nomeNormalizado.contains("cartao") || Set.of("CR", "P2").contains(registro)) {
             return "Pagamento";
         }
-        if (n.contains("placa") || n.contains("chassi") || n.contains("fipe") || n.contains("veiculo")
-                || n.contains("modelo") || n.contains("fabricacao") || n.contains("combustivel")
-                || n.contains("garagem") || p.contains("registro20") || p.contains("registro21")
-                || p.contains("registro22") || record.equals("IT")) {
+        if (nomeNormalizado.contains("placa") || nomeNormalizado.contains("chassi") || nomeNormalizado
+                .contains("fipe") || nomeNormalizado.contains("veiculo")
+                || nomeNormalizado.contains("modelo") || nomeNormalizado.contains("fabricacao") || nomeNormalizado
+                    .contains("combustivel")
+                || nomeNormalizado.contains("garagem") || caminhoNormalizado.contains("registro20")
+                    || caminhoNormalizado.contains("registro21")
+                || caminhoNormalizado.contains("registro22") || registro.equals("IT")) {
             return "Veículo";
         }
-        if (n.contains("nome") || n.contains("documento") || n.contains("cpf") || n.contains("cnpj")
-                || n.contains("cgc") || n.contains("pessoa") || n.contains("endereco") || n.contains("logradouro")
-                || n.contains("bairro") || n.contains("cep") || n.contains("cidade") || n.contains("municipio")
-                || n.contains("telefone") || n.contains("email") || n.contains("nascimento") || p.contains("registro13")
-                || p.contains("registro10") || p.contains("registro11") || record.equals("CL")) {
+        if (nomeNormalizado.contains("nome") || nomeNormalizado.contains("documento") || nomeNormalizado
+                .contains("cpf") || nomeNormalizado.contains("cnpj")
+                || nomeNormalizado.contains("cgc") || nomeNormalizado.contains("pessoa") || nomeNormalizado
+                    .contains("endereco") || nomeNormalizado.contains("logradouro")
+                || nomeNormalizado.contains("bairro") || nomeNormalizado.contains("cep") || nomeNormalizado
+                    .contains("cidade") || nomeNormalizado.contains("municipio")
+                || nomeNormalizado.contains("telefone") || nomeNormalizado.contains("email") || nomeNormalizado
+                    .contains("nascimento") || caminhoNormalizado.contains("registro13")
+                || caminhoNormalizado.contains("registro10") || caminhoNormalizado.contains("registro11")
+                    || registro.equals("CL")) {
             return "Segurado";
         }
-        if (n.contains("proposta") || n.contains("apolice") || n.contains("endosso") || n.contains("vigencia")
-                || n.contains("contrato") || n.contains("sucursal") || n.equals("carteira") || record.equals("CT")) {
+        if (nomeNormalizado.contains("proposta") || nomeNormalizado.contains("apolice") || nomeNormalizado
+                .contains("endosso") || nomeNormalizado.contains("vigencia")
+                || nomeNormalizado.contains("contrato") || nomeNormalizado.contains("sucursal")
+                    || nomeNormalizado.equals("carteira") || registro.equals("CT")) {
             return "Proposta";
         }
+
         return "Outros campos";
     }
 
-    static String label(String name) {
-        String n = normal(name);
-        Map<String, String> labels = Map.ofEntries(Map.entry("numeroplacaauto", "Placa"),
+    static String obterRotulo(String nome) {
+        String nomeNormalizado = normalizarNomeDoCampo(nome);
+        Map<String, String> rotulos = Map.ofEntries(Map.entry("numeroplacaauto", "Placa"),
                 Map.entry("numerodaplaca", "Placa"), Map.entry("placa", "Placa"), Map.entry("numerochassi", "Chassi"),
                 Map.entry("chassi", "Chassi"), Map.entry("numerodaproposta", "Número da proposta"),
                 Map.entry("numeroproposta", "Número da proposta"), Map.entry("numerodaapolice", "Número da apólice"),
                 Map.entry("numeroapolice", "Número da apólice"), Map.entry("numeroapoliceanterior", "Apólice anterior"),
                 Map.entry("anomodelo", "Ano do modelo"), Map.entry("anofabricacao", "Ano de fabricação"),
                 Map.entry("numerododocumento", "Documento"), Map.entry("numerodocumento", "Documento"));
-        if (labels.containsKey(n)) {
-            return labels.get(n);
+        if (rotulos.containsKey(nomeNormalizado)) {
+            return rotulos.get(nomeNormalizado);
         }
-        String value = name.replaceFirst("[0-9]{2}$", "")
+
+        String valor = nome.replaceFirst("[0-9]{2}$", "")
                 .replaceAll("([a-zà-ú])([A-Z])", "$1 $2")
                 .replaceAll("([A-Z])([A-Z][a-z])", "$1 $2")
                 .replace('_', ' ')
                 .strip();
-        value = value.replaceAll("(?i)\\bnumero\\b", "Número")
+        valor = valor.replaceAll("(?i)\\bnumero\\b", "Número")
                 .replaceAll("(?i)\\bapolice\\b", "Apólice")
                 .replaceAll("(?i)\\bcomissao\\b", "Comissão")
                 .replaceAll("(?i)\\bendereco\\b", "Endereço")
                 .replaceAll("(?i)\\bveiculo\\b", "Veículo")
                 .replaceAll("(?i)\\bcodigo\\b", "Código");
-        return value.isEmpty() ? name : Character.toUpperCase(value.charAt(0)) + value.substring(1);
+        return valor.isEmpty() ? nome : Character.toUpperCase(valor.charAt(0)) + valor.substring(1);
     }
 }

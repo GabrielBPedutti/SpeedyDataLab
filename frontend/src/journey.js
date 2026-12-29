@@ -1,56 +1,204 @@
-export const movementLabels={EMISSAO:'Emissão',COTACAO:'Cotação',CRIVO:'Crivo',VISTORIA:'Vistoria',ENDOSSO:'Endosso',CANCELAMENTO:'Cancelamento',RENOVACAO:'Renovação',PARCELA:'Parcela',COMISSAO:'Comissão',RECUSA:'Recusa'};
-export function moveOccurrence(items,id,targetId,after=false){
- const source=items.find(item=>item.id===id);
- if(!source||id===targetId||!items.some(item=>item.id===targetId))return items;
- const next=items.filter(item=>item.id!==id);
- next.splice(next.findIndex(item=>item.id===targetId)+(after?1:0),0,source);
- return next;
-}
-const javaMovements=['COTACAO','CRIVO','VISTORIA'];
-export function movementChannels(product,movement){
- if(javaMovements.includes(movement))return product.channels.filter(c=>c==='JSON');
- if(movement!=='EMISSAO')return product.channels.filter(c=>c==='BATCH');
- return product.channels;
-}
-export function createMovement(product,movement='EMISSAO',id='movement-1'){
- const channels=movementChannels(product,movement);
- return {id,movement,channel:channels.includes('XML')?'XML':channels[0],profile:product.profiles[0],referenceStep:null,options:{},overrides:{},mutations:[]};
-}
-export function journeyReferences(items){
- let active=null,cancelled=false;
- return items.map((item,index)=>{
-  const explicit=item.referenceStep?items.slice(0,index).find(x=>x.id===item.referenceStep):null;
-  const source=item.options.existingPolicy?null:explicit||active;
-  let issue=item.referenceStep&&!explicit?'A referência aponta para uma ocorrência posterior ou removida.':'';
-  const needsPolicy=item.channel!=='JSON'&&!['EMISSAO','RECUSA'].includes(item.movement);
-  if(needsPolicy&&!source&&!item.options.existingPolicy)issue='Adicione uma emissão anterior ou informe uma apólice existente.';
-  if(needsPolicy&&cancelled&&!item.referenceStep&&!item.options.existingPolicy)issue='A apólice vigente está cancelada. Revise a referência.';
-  const row={item,index,source,issue};
-  if(['EMISSAO','RENOVACAO'].includes(item.movement)){active=item;cancelled=false;}
-  if(item.movement==='CANCELAMENTO')cancelled=true;
-  return row;
- });
-}
-export function scenarioFromJourney(product,items,seed,referenceDate){
- if(!items.length)throw Error('Adicione pelo menos um movimento.');
- const issue=journeyInputIssue(items);if(issue)throw Error(issue.message);
- if(items.length>100)throw Error('A jornada aceita até 100 ocorrências.');
- if(!/^\d{4}-\d{2}-\d{2}$/.test(referenceDate)||!Number.isFinite(Date.parse(referenceDate))||new Date(referenceDate).toISOString().slice(0,10)!==referenceDate)throw Error('Informe uma data de referência válida.');
- if(!/^-?\d+$/.test(seed)||!Number.isSafeInteger(Number(seed)))throw Error('Seed deve ser um inteiro seguro.');
- const ids=new Set();for(const item of items){if(ids.has(item.id))throw Error('Identificador de ocorrência duplicado.');ids.add(item.id);}
- const issues=journeyReferences(items).filter(r=>r.issue);if(issues.length)throw Error(`${issues[0].index+1}. ${movementLabels[issues[0].item.movement]}: ${issues[0].issue}`);
- const journey=items.map(item=>({...item,overrides:Object.fromEntries(Object.entries(item.overrides).map(([key,value])=>[key,typeof value==='string'&&/\.Lista[^.]*$/.test(key)?JSON.parse(value):value])),mutations:item.mutations.map(({parameterText,...m})=>({...m,parameters:parameterText===undefined?m.parameters:JSON.parse(parameterText)}))}));
- return {product,channel:items[0].channel,profile:items[0].profile,movements:items.map(i=>i.movement),seed:Number(seed),referenceDate,isolated:false,options:{},overrides:{},mutations:[],journey};
+const rotulosDosMovimentos = {
+    EMISSAO: 'Emissão',
+    COTACAO: 'Cotação',
+    CRIVO: 'Crivo',
+    VISTORIA: 'Vistoria',
+    ENDOSSO: 'Endosso',
+    CANCELAMENTO: 'Cancelamento',
+    RENOVACAO: 'Renovação',
+    PARCELA: 'Parcela',
+    COMISSAO: 'Comissão',
+    RECUSA: 'Recusa'
+};
+
+function moverOcorrencia(itens, id, idDestino, isDepois = false) {
+    const origem = itens.find(item => item.id === id);
+    if (!origem || id === idDestino || !itens.some(item => item.id === idDestino)) {
+        return itens;
+    }
+
+    const proximo = itens.filter(item => item.id !== id);
+
+    proximo.splice(proximo.findIndex(item => item.id === idDestino) + (isDepois ? 1 : 0), 0, origem);
+
+    return proximo;
 }
 
-export function journeyInputIssue(items){
- const rules={installments:[1,12,'Quantidade de parcelas'],premiumCents:[1,1000000000,'Prêmio líquido'],commissionBasisPoints:[0,10000,'Comissão'],materialLimitCents:[0,100000000000,'Danos materiais'],bodilyLimitCents:[0,100000000000,'Danos corporais']};
- for(const [index,item] of items.entries()){
-  for(const [key,[min,max,label]] of Object.entries(rules)){
-   const value=item.options?.[key];
-   if(item.options?.__sourceArtifacts&&Object.is(value,item.options.__sourceOptions?.[key]))continue;
-   if(value!==undefined&&(!Number.isSafeInteger(value)||value<min||value>max))return {id:item.id,message:(index+1)+'. '+movementLabels[item.movement]+': revise '+label.toLowerCase()+'.'};
-  }
- }
- return null;
+const movimentosJava = ['COTACAO', 'CRIVO', 'VISTORIA'];
+
+function canaisDoMovimento(produto, movimento) {
+    if (movimentosJava.includes(movimento)) {
+        return produto.channels.filter(canal => canal === 'JSON');
+    }
+    if (movimento !== 'EMISSAO') {
+        return produto.channels.filter(canal => canal === 'BATCH');
+    }
+
+    return produto.channels;
 }
+
+function criarMovimento(produto, movimento = 'EMISSAO', id = 'movement-1') {
+    const canais = canaisDoMovimento(produto, movimento);
+
+    return {
+        id,
+        movement: movimento,
+        channel: canais.includes('XML') ? 'XML' : canais[0],
+        profile: produto.profiles[0],
+        referenceStep: null,
+        options: {},
+        overrides: {},
+        mutations: []
+    };
+}
+
+function resolverReferenciasDaJornada(itens) {
+    let movimentoAtivo = null;
+    let isCancelado = false;
+
+    return itens.map((item, indice) => {
+        // O vínculo segue o ID da ocorrência, mas só pode apontar para etapas anteriores da jornada.
+        const explicito = item.referenceStep
+            ? itens.slice(0, indice).find(etapaAnterior => etapaAnterior.id === item.referenceStep)
+            : null;
+        const origem = item.options.existingPolicy ? null : explicito || movimentoAtivo;
+        let problema =
+            item.referenceStep && !explicito ? 'A referência aponta para uma ocorrência posterior ou removida.' : '';
+        const requerApolice = item.channel !== 'JSON' && !['EMISSAO', 'RECUSA'].includes(item.movement);
+
+        if (requerApolice && !origem && !item.options.existingPolicy) {
+            problema = 'Adicione uma emissão anterior ou informe uma apólice existente.';
+        }
+        if (requerApolice && isCancelado && !item.referenceStep && !item.options.existingPolicy) {
+            problema = 'A apólice vigente está cancelada. Revise a referência.';
+        }
+
+        const linha = { item, index: indice, source: origem, issue: problema };
+
+        if (['EMISSAO', 'RENOVACAO'].includes(item.movement)) {
+            movimentoAtivo = item;
+            isCancelado = false;
+        }
+        if (item.movement === 'CANCELAMENTO') {
+            isCancelado = true;
+        }
+
+        return linha;
+    });
+}
+
+function montarCenarioDaJornada(produto, itens, semente, dataDeReferencia) {
+    if (!itens.length) {
+        throw Error('Adicione pelo menos um movimento.');
+    }
+
+    const problema = validarEntradaDaJornada(itens);
+
+    if (problema) {
+        throw Error(problema.message);
+    }
+    if (itens.length > 100) {
+        throw Error('A jornada aceita até 100 ocorrências.');
+    }
+    if (
+        !/^\d{4}-\d{2}-\d{2}$/.test(dataDeReferencia) ||
+        !Number.isFinite(Date.parse(dataDeReferencia)) ||
+        new Date(dataDeReferencia).toISOString().slice(0, 10) !== dataDeReferencia
+    ) {
+        throw Error('Informe uma data de referência válida.');
+    }
+
+    if (!/^-?\d+$/.test(semente) || !Number.isSafeInteger(Number(semente))) {
+        throw Error('Seed deve ser um inteiro seguro.');
+    }
+
+    const ids = new Set();
+
+    for (const item of itens) {
+        if (ids.has(item.id)) {
+            throw Error('Identificador de ocorrência duplicado.');
+        }
+
+        ids.add(item.id);
+    }
+
+    const problemas = resolverReferenciasDaJornada(itens).filter(referenciaAtual => referenciaAtual.issue);
+
+    if (problemas.length) {
+        throw Error(
+            `${problemas[0].index + 1}. ${rotulosDosMovimentos[problemas[0].item.movement]}: ${problemas[0].issue}`
+        );
+    }
+
+    const jornada = itens.map(item => ({
+        ...item,
+        overrides: Object.fromEntries(
+            Object.entries(item.overrides).map(([chave, valor]) => [
+                chave,
+                typeof valor === 'string' && /\.Lista[^.]*$/.test(chave) ? JSON.parse(valor) : valor
+            ])
+        ),
+        mutations: item.mutations.map(({ parameterText: textoDosParametros, ...dadosMutacao }) => ({
+            ...dadosMutacao,
+            parameters: textoDosParametros === undefined ? dadosMutacao.parameters : JSON.parse(textoDosParametros)
+        }))
+    }));
+
+    return {
+        product: produto,
+        channel: itens[0].channel,
+        profile: itens[0].profile,
+        movements: itens.map(ocorrencia => ocorrencia.movement),
+        seed: Number(semente),
+        referenceDate: dataDeReferencia,
+        isolated: false,
+        options: {},
+        overrides: {},
+        mutations: [],
+        journey: jornada
+    };
+}
+
+function validarEntradaDaJornada(itens) {
+    const regras = {
+        installments: [1, 12, 'Quantidade de parcelas'],
+        premiumCents: [1, 1000000000, 'Prêmio líquido'],
+        commissionBasisPoints: [0, 10000, 'Comissão'],
+        materialLimitCents: [0, 100000000000, 'Danos materiais'],
+        bodilyLimitCents: [0, 100000000000, 'Danos corporais']
+    };
+
+    for (const [indice, item] of itens.entries()) {
+        for (const [chave, [minimo, maximo, rotulo]] of Object.entries(regras)) {
+            const valor = item.options?.[chave];
+            if (item.options?.__sourceArtifacts && Object.is(valor, item.options.__sourceOptions?.[chave])) {
+                continue;
+            }
+            if (valor !== undefined && (!Number.isSafeInteger(valor) || valor < minimo || valor > maximo)) {
+                return {
+                    id: item.id,
+                    message:
+                        indice +
+                        1 +
+                        '. ' +
+                        rotulosDosMovimentos[item.movement] +
+                        ': revise ' +
+                        rotulo.toLowerCase() +
+                        '.'
+                };
+            }
+        }
+    }
+
+    return null;
+}
+
+export {
+    rotulosDosMovimentos as movementLabels,
+    moverOcorrencia as moveOccurrence,
+    canaisDoMovimento as movementChannels,
+    criarMovimento as createMovement,
+    resolverReferenciasDaJornada as journeyReferences,
+    montarCenarioDaJornada as scenarioFromJourney,
+    validarEntradaDaJornada as journeyInputIssue
+};

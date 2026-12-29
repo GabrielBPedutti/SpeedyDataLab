@@ -1,37 +1,579 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {decodeArtifact} from './artifactEncoding';
-import {workspaceFields,workspaceGroups,workspaceFieldSections,caseEdits,changeWorkspaceField,revertCase,downloadWorkspace} from './massaWorkspace.js';
+import React, { useEffect, useRef, useState } from 'react';
+import { decodeArtifact as decodificarArtefato } from './artifactEncoding';
+import {
+    workspaceFields as camposDaMassa,
+    workspaceGroups as gruposDaMassa,
+    workspaceFieldSections as secoesDeCamposDaMassa,
+    caseEdits as edicoesDoCaso,
+    changeWorkspaceField as alterarCampoDaMassa,
+    revertCase as reverterCaso,
+    downloadWorkspace as baixarMassa
+} from './massaWorkspace.js';
 import './massaWorkspace.css';
-import {workspaceValueFormat,displayScaled,sourceScaled} from './workspaceValueFormat.js';
+import {
+    workspaceValueFormat as formatoDoValorDaMassa,
+    displayScaled as formatarValorComEscala,
+    sourceScaled as converterValorParaOrigem
+} from './workspaceValueFormat.js';
 
-export default function MassaWorkspace({workspace,onExport,onExit,onContext,products=[],busy=false}){
- const cases=workspace.cases||[],files=workspace.files||[];
- const [caseId,setCaseId]=useState(cases[0]?.id||''),[choosingCase,setChoosingCase]=useState(cases.length>1),[caseQuery,setCaseQuery]=useState(''),[movementId,setMovementId]=useState(cases[0]?.movements?.[0]?.id||''),[expanded,setExpanded]=useState({}),[edits,setEdits]=useState({}),[query,setQuery]=useState(''),[showFiles,setShowFiles]=useState(false),[fileId,setFileId]=useState(files[0]?.id),[saving,setSaving]=useState(false),[error,setError]=useState(''),[exportWarnings,setExportWarnings]=useState([]);
- const [drafts,setDrafts]=useState({}),[inputErrors,setInputErrors]=useState({}),[selectedSubject,setSelectedSubject]=useState('');
- const groupRefs=useRef({});
- const previousFiles=useRef(null);
- const openFirst=item=>{const first=item?.movements?.[0],group=workspaceGroups(first)[0];return first?{[first.id]:true,...(group?{[group.id]:true}:{})}:{}};
- useEffect(()=>{const sameFiles=previousFiles.current?.length===files.length&&files.every((file,index)=>file.id===previousFiles.current[index].id&&file.contentBase64===previousFiles.current[index].contentBase64);previousFiles.current=files;setCaseId(cases[0]?.id||'');setChoosingCase(cases.length>1);setCaseQuery('');setMovementId(cases[0]?.movements?.[0]?.id||'');setExpanded(openFirst(cases[0]));if(!sameFiles){setEdits({});setDrafts({});setInputErrors({});}setQuery('');setShowFiles(false);setFileId(files[0]?.id);setError('');setExportWarnings([])},[workspace]);
- const item=cases.find(candidate=>candidate.id===caseId)||cases[0],movements=item?.movements||[],active=movements.find(movement=>movement.id===movementId)||movements[0];
- const selectedIds=new Set(movements.flatMap(movement=>movement.files||[])),visibleFiles=selectedIds.size?files.filter(file=>selectedIds.has(file.id)):files;
- const changes=caseEdits(item,edits),disabled=busy||saving,selectedFile=visibleFiles.find(file=>file.id===fileId)||visibleFiles[0];
- const needsProduct=!item?.product&&movements.some(movement=>movement.movement==='VISTORIA');
- const visibleCases=cases.filter(candidate=>`${candidate.label||''} ${candidate.proposal||''} ${(candidate.proposals||[]).join(' ')} ${candidate.policy||''}`.toLocaleLowerCase('pt-BR').includes(caseQuery.toLocaleLowerCase('pt-BR')));
- const changedMovement=movement=>(movement.groups||[]).some(group=>(group.fields||[]).some(field=>Object.hasOwn(edits,field.id)));
- function selectCase(id){const next=cases.find(candidate=>candidate.id===id);setCaseId(id);setChoosingCase(false);setMovementId(next?.movements?.[0]?.id||'');setExpanded(openFirst(next));setQuery('');setShowFiles(false);setError('');setExportWarnings([])}
- function selectGroup(movement,group){setSelectedSubject(group.id);setMovementId(movement.id);setExpanded(old=>({...old,[movement.id]:true,[group.id]:true}));setShowFiles(false);setQuery('');requestAnimationFrame(()=>requestAnimationFrame(()=>groupRefs.current[group.id]?.scrollIntoView({behavior:'smooth',block:'start'})))}
- async function download(){setSaving(true);setError('');setExportWarnings([]);try{const result=await onExport({caseId:item?.id||null,edits:changes});downloadWorkspace(result);setExportWarnings(result.warnings||[])}catch(exception){setError(exception.message||'Não foi possível baixar a massa.')}finally{setSaving(false)}}
- async function chooseProduct(product){if(!product)return;setSaving(true);setError('');try{await onContext(product)}catch(exception){setError(exception.message)}finally{setSaving(false)}}
- const filteredGroups=workspaceGroups(active).map(group=>({...group,fields:(group.fields||[]).filter(field=>!query||`${group.label} ${field.label} ${field.name} ${field.path}`.toLocaleLowerCase('pt-BR').includes(query.toLocaleLowerCase('pt-BR')))})).filter(group=>group.fields.length);
- function renderFields(group){const sections=workspaceFieldSections(group,Boolean(query));return <><div className="massa-fields-grid">{sections.main.map(control)}</div>{sections.more.length>0&&<details className="massa-more-fields"><summary>Mais campos ({sections.more.length})</summary><div className="massa-fields-grid">{sections.more.map(control)}</div></details>}</>;}
- function control(field){const format=workspaceValueFormat(field,files),raw=edits[field.id]??field.value??'',value=drafts[field.id]??displayScaled(raw,format.digits),modified=Object.hasOwn(edits,field.id);return <label className={'massa-field '+(modified?'massa-field-modified':'')} key={field.id} title={field.name||field.path}><span>{field.label||field.name}{format.unit?` (${format.unit})`:null}{field.fileCount>1&&<small className="massa-field-scope">{field.fileCount} arquivos</small>}{modified&&<span className="massa-change-dot" aria-label="Alterado"/>}</span><div className="massa-input-row"><input aria-label={field.label||field.name} value={value} readOnly={!field.editable||needsProduct} disabled={disabled||needsProduct} type="text" inputMode={['number','decimal'].includes(field.type)?'decimal':undefined} maxLength={!format.digits?field.width||undefined:undefined} aria-invalid={!!inputErrors[field.id]} onChange={event=>{const display=event.target.value;setDrafts(old=>({...old,[field.id]:display}));try{const source=sourceScaled(display,format.digits,field.value);setEdits(old=>changeWorkspaceField(old,field,source));setInputErrors(old=>({...old,[field.id]:''}))}catch(exception){setInputErrors(old=>({...old,[field.id]:exception.message}))}}}/>{modified&&<button type="button" disabled={disabled} className="massa-undo-field" aria-label={'Desfazer '+(field.label||field.name)} title="Desfazer alteração" onClick={()=>{setDrafts(old=>({...old,[field.id]:undefined}));setInputErrors(old=>({...old,[field.id]:''}));setEdits(old=>changeWorkspaceField(old,field,field.value??''))}}>↶</button>}</div>{inputErrors[field.id]&&<small role="alert">{inputErrors[field.id]}</small>}{!field.editable&&<small>Somente leitura</small>}</label>}
- return <section className="massa-workspace" aria-label="Massa carregada">
-  <div className="massa-toolbar"><div><h2>{choosingCase?'Escolha a proposta':item?.label||'Massa carregada'}</h2><p>{item?.product}{choosingCase?' · '+cases.length+' propostas':''}</p></div><div className="massa-toolbar-actions">{onExit&&<button disabled={disabled} className="secondary" onClick={onExit}>Outra massa</button>}<button disabled={disabled||!files.length||choosingCase||needsProduct||workspaceFields(item).some(field=>inputErrors[field.id])} className="primary" onClick={download}>{saving?'Preparando…':'Baixar massa'}</button></div></div>
-  {needsProduct&&<label className="massa-case-picker">Produto desta vistoria<select aria-label="Produto desta vistoria" disabled={disabled} value="" onChange={event=>chooseProduct(event.target.value)}><option value="">Selecione</option>{products.filter(product=>product.movements.includes('VISTORIA')).map(product=><option key={product.id} value={product.id}>{product.label}</option>)}</select></label>}
-  {error&&<div className="error" role="alert">{error}</div>}{exportWarnings.length>0&&<div className="massa-notices" role="status">{exportWarnings.map((warning,index)=><p key={index}>{warning}</p>)}</div>}
-  {choosingCase?<div className="massa-proposal-picker"><div className="massa-editor-heading"><h3>Escolha a proposta</h3><span>{visibleCases.length} de {cases.length}</span></div><label>Buscar proposta ou apólice<input type="search" value={caseQuery} onChange={event=>setCaseQuery(event.target.value)} placeholder="Número da proposta ou da apólice"/></label><div className="massa-proposal-table"><table><thead><tr><th>Proposta</th><th>Apólice</th><th>Movimentos</th><th/></tr></thead><tbody>{visibleCases.map(candidate=><tr key={candidate.id}><td>{candidate.proposal||candidate.label||'—'}{caseEdits(candidate,edits).length>0&&<span className="massa-change-dot" aria-label="Alterado"/>}</td><td>{candidate.policy||'—'}</td><td>{candidate.movements?.length||0}</td><td><button className="secondary" disabled={disabled} aria-label={'Abrir proposta '+(candidate.proposal||candidate.label||candidate.id)} onClick={()=>selectCase(candidate.id)}>Abrir</button></td></tr>)}</tbody></table>{!visibleCases.length&&<p className="massa-empty">Nenhuma proposta encontrada.</p>}</div></div>:<>
-  {cases.length>1&&<div className="massa-case-navigation"><button disabled={disabled} className="secondary" onClick={()=>setChoosingCase(true)}>Trocar proposta</button><span>{item?.proposal?'Proposta '+item.proposal:item?.label}{item?.policy?' · Apólice '+item.policy:''}</span></div>}
-  <div className="massa-columns"><nav className="massa-navigation" aria-label="Movimentos da massa"><div className="massa-nav-heading">Movimentos <span>{movements.length}</span></div>{movements.map((movement,index)=><div className={'massa-movement '+(active?.id===movement.id&&!showFiles?'is-active':'')} key={movement.id}><div className="massa-movement-heading"><button disabled={disabled} className="massa-movement-toggle" aria-label={(expanded[movement.id]?'Recolher ':'Expandir ')+(movement.label||movement.movement)} aria-expanded={!!expanded[movement.id]} onClick={()=>setExpanded(old=>({...old,[movement.id]:!old[movement.id]}))}>{expanded[movement.id]?'⌄':'›'}</button><button disabled={disabled} className="massa-movement-select" onClick={()=>{setMovementId(movement.id);setShowFiles(false);setQuery('');setExpanded(old=>({...old,[movement.id]:true}))}}><span>{index+1}. {movement.label||movement.movement}</span>{changedMovement(movement)&&<span className="massa-change-dot" aria-label="Alterado"/>}</button></div>{expanded[movement.id]&&<div className="massa-subjects">{workspaceGroups(movement).filter(group=>group.fields?.length).map(group=><button disabled={disabled} key={group.id} aria-current={selectedSubject===group.id?'true':undefined} style={selectedSubject===group.id?{background:'#d9e8cf',fontWeight:600}:undefined} onClick={()=>selectGroup(movement,group)}>{group.label}</button>)}</div>}</div>)}<button disabled={disabled} className={'massa-files-button '+(showFiles?'is-active':'')} onClick={()=>setShowFiles(true)}>Arquivos <span>{visibleFiles.length}</span></button></nav>
-  <div className="massa-editor">{showFiles||!active?<><div className="massa-editor-heading"><h3>Arquivos da massa</h3></div>{visibleFiles.length>0&&<><label>Arquivo<select value={selectedFile?.id||''} onChange={event=>setFileId(event.target.value)}>{visibleFiles.map(file=><option key={file.id} value={file.id}>{file.name}</option>)}</select></label><p className="massa-file-metadata">{selectedFile?.encoding} · {selectedFile?.format}</p><pre className="preview">{decodeArtifact(selectedFile).slice(0,16000)}</pre></>}</>:<><div className="massa-editor-heading"><div><h3>{active.label||active.movement}</h3><p>{(active.files||[]).map(id=>files.find(file=>file.id===id)?.name).filter(Boolean).join(' · ')}</p></div>{changes.length>0&&<button disabled={disabled} className="secondary" onClick={()=>{setEdits(old=>revertCase(item,old));setDrafts({});setInputErrors({})}}>Desfazer alterações ({changes.length})</button>}</div><label className="massa-field-search">Buscar campo<input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Nome do campo"/></label>{filteredGroups.map(group=><details key={group.id} ref={element=>{groupRefs.current[group.id]=element}} className="massa-business-group" open={query?true:!!expanded[group.id]} onToggle={event=>{if(!query){const open=event.currentTarget.open;setExpanded(old=>old[group.id]===open?old:{...old,[group.id]:open})}}}><summary>{group.label}<span>{group.fields.length}</span></summary>{renderFields(group)}</details>)}{!filteredGroups.length&&<p className="massa-empty">{query?'Nenhum campo encontrado.':'Nenhum campo disponível para este movimento.'}</p>}</>}</div></div>
- </>}</section>;
+export default function EditorDeMassa({
+    workspace: areaDeTrabalho,
+    onExport: aoExportar,
+    onExit: aoSair,
+    onContext: aoAlterarContexto,
+    products: produtos = [],
+    busy: isProcessando = false
+}) {
+    const casos = areaDeTrabalho.cases || [];
+    const arquivos = areaDeTrabalho.files || [];
+    const [idCaso, setIdCaso] = useState(casos[0]?.id || '');
+    const [isSelecionandoCaso, setSelecionandoCaso] = useState(casos.length > 1);
+    const [buscaDeCasos, setBuscaDeCasos] = useState('');
+    const [idMovimento, setIdMovimento] = useState(casos[0]?.movements?.[0]?.id || '');
+    const [expandidos, setExpandidos] = useState({});
+    const [edicoes, setEdicoes] = useState({});
+    const [busca, setBusca] = useState('');
+    const [isExibindoArquivos, setExibindoArquivos] = useState(false);
+    const [idArquivo, setIdArquivo] = useState(arquivos[0]?.id);
+    const [isSalvando, setSalvando] = useState(false);
+    const [erro, setErro] = useState('');
+    const [avisosDeExportacao, setAvisosDeExportacao] = useState([]);
+    const [rascunhos, setRascunhos] = useState({});
+    const [errosDeEntrada, setErrosDeEntrada] = useState({});
+    const [assuntoSelecionado, setAssuntoSelecionado] = useState('');
+    const referenciasDosGrupos = useRef({});
+    const arquivosAnteriores = useRef(null);
+    const abrirPrimeiro = caso => {
+        const primeiro = caso?.movements?.[0];
+        const grupo = gruposDaMassa(primeiro)[0];
+
+        return primeiro ? { [primeiro.id]: true, ...(grupo ? { [grupo.id]: true } : {}) } : {};
+    };
+
+    useEffect(() => {
+        const isMesmoConjuntoDeArquivos =
+            arquivosAnteriores.current?.length === arquivos.length &&
+            arquivos.every(
+                (arquivo, indice) =>
+                    arquivo.id === arquivosAnteriores.current[indice].id &&
+                    arquivo.contentBase64 === arquivosAnteriores.current[indice].contentBase64
+            );
+        arquivosAnteriores.current = arquivos;
+        setIdCaso(casos[0]?.id || '');
+        setSelecionandoCaso(casos.length > 1);
+        setBuscaDeCasos('');
+        setIdMovimento(casos[0]?.movements?.[0]?.id || '');
+        setExpandidos(abrirPrimeiro(casos[0]));
+
+        // Trocar o contexto do produto reagrupa os mesmos arquivos e deve preservar as edições locais.
+        if (!isMesmoConjuntoDeArquivos) {
+            setEdicoes({});
+            setRascunhos({});
+            setErrosDeEntrada({});
+        }
+
+        setBusca('');
+        setExibindoArquivos(false);
+        setIdArquivo(arquivos[0]?.id);
+        setErro('');
+        setAvisosDeExportacao([]);
+    }, [areaDeTrabalho]);
+
+    const casoAtivo = casos.find(candidato => candidato.id === idCaso) || casos[0];
+    const movimentos = casoAtivo?.movements || [];
+    const movimentoAtivo = movimentos.find(movimento => movimento.id === idMovimento) || movimentos[0];
+    const idsSelecionados = new Set(movimentos.flatMap(movimento => movimento.files || []));
+    const arquivosVisiveis = idsSelecionados.size
+        ? arquivos.filter(arquivo => idsSelecionados.has(arquivo.id))
+        : arquivos;
+    const alteracoes = edicoesDoCaso(casoAtivo, edicoes);
+    const isDesabilitado = isProcessando || isSalvando;
+    const arquivoSelecionado = arquivosVisiveis.find(arquivo => arquivo.id === idArquivo) || arquivosVisiveis[0];
+    const requerProduto = !casoAtivo?.product && movimentos.some(movimento => movimento.movement === 'VISTORIA');
+    const casosVisiveis = casos.filter(candidato =>
+        `${candidato.label || ''} ${candidato.proposal || ''} ${(candidato.proposals || []).join(' ')} ${candidato.policy || ''}`
+            .toLocaleLowerCase('pt-BR')
+            .includes(buscaDeCasos.toLocaleLowerCase('pt-BR'))
+    );
+    const hasAlteracoesNoMovimento = movimento =>
+        (movimento.groups || []).some(grupo => (grupo.fields || []).some(campo => Object.hasOwn(edicoes, campo.id)));
+
+    function selecionarCaso(id) {
+        const proximo = casos.find(candidato => candidato.id === id);
+        setIdCaso(id);
+        setSelecionandoCaso(false);
+        setIdMovimento(proximo?.movements?.[0]?.id || '');
+        setExpandidos(abrirPrimeiro(proximo));
+        setBusca('');
+        setExibindoArquivos(false);
+        setErro('');
+        setAvisosDeExportacao([]);
+    }
+
+    function selecionarGrupo(movimento, grupo) {
+        setAssuntoSelecionado(grupo.id);
+        setIdMovimento(movimento.id);
+        setExpandidos(anterior => ({ ...anterior, [movimento.id]: true, [grupo.id]: true }));
+        setExibindoArquivos(false);
+        setBusca('');
+        requestAnimationFrame(() =>
+            requestAnimationFrame(() =>
+                referenciasDosGrupos.current[grupo.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            )
+        );
+    }
+
+    async function baixar() {
+        setSalvando(true);
+        setErro('');
+        setAvisosDeExportacao([]);
+
+        try {
+            const resultado = await aoExportar({ caseId: casoAtivo?.id || null, edits: alteracoes });
+            baixarMassa(resultado);
+            setAvisosDeExportacao(resultado.warnings || []);
+        } catch (excecao) {
+            setErro(excecao.message || 'Não foi possível baixar a massa.');
+        } finally {
+            setSalvando(false);
+        }
+    }
+
+    async function selecionarProduto(produto) {
+        if (!produto) {
+            return;
+        }
+
+        setSalvando(true);
+        setErro('');
+
+        try {
+            await aoAlterarContexto(produto);
+        } catch (excecao) {
+            setErro(excecao.message);
+        } finally {
+            setSalvando(false);
+        }
+    }
+
+    const gruposFiltrados = gruposDaMassa(movimentoAtivo)
+        .map(grupo => ({
+            ...grupo,
+            fields: (grupo.fields || []).filter(
+                campo =>
+                    !busca ||
+                    `${grupo.label} ${campo.label} ${campo.name} ${campo.path}`
+                        .toLocaleLowerCase('pt-BR')
+                        .includes(busca.toLocaleLowerCase('pt-BR'))
+            )
+        }))
+        .filter(grupo => grupo.fields.length);
+
+    function renderizarCampos(grupo) {
+        const secoes = secoesDeCamposDaMassa(grupo, Boolean(busca));
+
+        return (
+            <>
+                <div className="massa-fields-grid">{secoes.main.map(controle)}</div>
+                {secoes.more.length > 0 && (
+                    <details className="massa-more-fields">
+                        <summary>Mais campos ({secoes.more.length})</summary>
+                        <div className="massa-fields-grid">{secoes.more.map(controle)}</div>
+                    </details>
+                )}
+            </>
+        );
+    }
+
+    function controle(campo) {
+        const formato = formatoDoValorDaMassa(campo, arquivos);
+        const valorBruto = edicoes[campo.id] ?? campo.value ?? '';
+        const valor = rascunhos[campo.id] ?? formatarValorComEscala(valorBruto, formato.digits);
+        const isModificado = Object.hasOwn(edicoes, campo.id);
+
+        return (
+            <label
+                className={'massa-field ' + (isModificado ? 'massa-field-modified' : '')}
+                key={campo.id}
+                title={campo.name || campo.path}
+            >
+                <span>
+                    {campo.label || campo.name}
+                    {formato.unit ? ` (${formato.unit})` : null}
+                    {campo.fileCount > 1 && <small className="massa-field-scope">{campo.fileCount} arquivos</small>}
+                    {isModificado && <span className="massa-change-dot" aria-label="Alterado" />}
+                </span>
+                <div className="massa-input-row">
+                    <input
+                        aria-label={campo.label || campo.name}
+                        value={valor}
+                        readOnly={!campo.editable || requerProduto}
+                        disabled={isDesabilitado || requerProduto}
+                        type="text"
+                        inputMode={['number', 'decimal'].includes(campo.type) ? 'decimal' : undefined}
+                        maxLength={!formato.digits ? campo.width || undefined : undefined}
+                        aria-invalid={!!errosDeEntrada[campo.id]}
+                        onChange={evento => {
+                            const valorExibido = evento.target.value;
+                            setRascunhos(anterior => ({ ...anterior, [campo.id]: valorExibido }));
+
+                            try {
+                                const origem = converterValorParaOrigem(valorExibido, formato.digits, campo.value);
+                                setEdicoes(anterior => alterarCampoDaMassa(anterior, campo, origem));
+                                setErrosDeEntrada(anterior => ({ ...anterior, [campo.id]: '' }));
+                            } catch (excecao) {
+                                setErrosDeEntrada(anterior => ({ ...anterior, [campo.id]: excecao.message }));
+                            }
+                        }}
+                    />
+                    {isModificado && (
+                        <button
+                            type="button"
+                            disabled={isDesabilitado}
+                            className="massa-undo-field"
+                            aria-label={'Desfazer ' + (campo.label || campo.name)}
+                            title="Desfazer alteração"
+                            onClick={() => {
+                                setRascunhos(anterior => ({ ...anterior, [campo.id]: undefined }));
+                                setErrosDeEntrada(anterior => ({ ...anterior, [campo.id]: '' }));
+                                setEdicoes(anterior => alterarCampoDaMassa(anterior, campo, campo.value ?? ''));
+                            }}
+                        >
+                            ↶
+                        </button>
+                    )}
+                </div>
+                {errosDeEntrada[campo.id] && <small role="alert">{errosDeEntrada[campo.id]}</small>}
+                {!campo.editable && <small>Somente leitura</small>}
+            </label>
+        );
+    }
+
+    return (
+        <section className="massa-workspace" aria-label="Massa carregada">
+            <div className="massa-toolbar">
+                <div>
+                    <h2>{isSelecionandoCaso ? 'Escolha a proposta' : casoAtivo?.label || 'Massa carregada'}</h2>
+                    <p>
+                        {casoAtivo?.product}
+                        {isSelecionandoCaso ? ' · ' + casos.length + ' propostas' : ''}
+                    </p>
+                </div>
+                <div className="massa-toolbar-actions">
+                    {aoSair && (
+                        <button disabled={isDesabilitado} className="secondary" onClick={aoSair}>
+                            Outra massa
+                        </button>
+                    )}
+                    <button
+                        disabled={
+                            isDesabilitado ||
+                            !arquivos.length ||
+                            isSelecionandoCaso ||
+                            requerProduto ||
+                            camposDaMassa(casoAtivo).some(campo => errosDeEntrada[campo.id])
+                        }
+                        className="primary"
+                        onClick={baixar}
+                    >
+                        {isSalvando ? 'Preparando…' : 'Baixar massa'}
+                    </button>
+                </div>
+            </div>
+            {requerProduto && (
+                <label className="massa-case-picker">
+                    Produto desta vistoria
+                    <select
+                        aria-label="Produto desta vistoria"
+                        disabled={isDesabilitado}
+                        value=""
+                        onChange={evento => selecionarProduto(evento.target.value)}
+                    >
+                        <option value="">Selecione</option>
+                        {produtos
+                            .filter(produto => produto.movements.includes('VISTORIA'))
+                            .map(produto => (
+                                <option key={produto.id} value={produto.id}>
+                                    {produto.label}
+                                </option>
+                            ))}
+                    </select>
+                </label>
+            )}
+            {erro && (
+                <div className="error" role="alert">
+                    {erro}
+                </div>
+            )}
+            {avisosDeExportacao.length > 0 && (
+                <div className="massa-notices" role="status">
+                    {avisosDeExportacao.map((aviso, indice) => (
+                        <p key={indice}>{aviso}</p>
+                    ))}
+                </div>
+            )}
+            {isSelecionandoCaso ? (
+                <div className="massa-proposal-picker">
+                    <div className="massa-editor-heading">
+                        <h3>Escolha a proposta</h3>
+                        <span>
+                            {casosVisiveis.length} de {casos.length}
+                        </span>
+                    </div>
+                    <label>
+                        Buscar proposta ou apólice
+                        <input
+                            type="search"
+                            value={buscaDeCasos}
+                            onChange={evento => setBuscaDeCasos(evento.target.value)}
+                            placeholder="Número da proposta ou da apólice"
+                        />
+                    </label>
+                    <div className="massa-proposal-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Proposta</th>
+                                    <th>Apólice</th>
+                                    <th>Movimentos</th>
+                                    <th />
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {casosVisiveis.map(candidato => (
+                                    <tr key={candidato.id}>
+                                        <td>
+                                            {candidato.proposal || candidato.label || '—'}
+                                            {edicoesDoCaso(candidato, edicoes).length > 0 && (
+                                                <span className="massa-change-dot" aria-label="Alterado" />
+                                            )}
+                                        </td>
+                                        <td>{candidato.policy || '—'}</td>
+                                        <td>{candidato.movements?.length || 0}</td>
+                                        <td>
+                                            <button
+                                                className="secondary"
+                                                disabled={isDesabilitado}
+                                                aria-label={
+                                                    'Abrir proposta ' +
+                                                    (candidato.proposal || candidato.label || candidato.id)
+                                                }
+                                                onClick={() => selecionarCaso(candidato.id)}
+                                            >
+                                                Abrir
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                        {!casosVisiveis.length && <p className="massa-empty">Nenhuma proposta encontrada.</p>}
+                    </div>
+                </div>
+            ) : (
+                <>
+                    {casos.length > 1 && (
+                        <div className="massa-case-navigation">
+                            <button
+                                disabled={isDesabilitado}
+                                className="secondary"
+                                onClick={() => setSelecionandoCaso(true)}
+                            >
+                                Trocar proposta
+                            </button>
+                            <span>
+                                {casoAtivo?.proposal ? 'Proposta ' + casoAtivo.proposal : casoAtivo?.label}
+                                {casoAtivo?.policy ? ' · Apólice ' + casoAtivo.policy : ''}
+                            </span>
+                        </div>
+                    )}
+                    <div className="massa-columns">
+                        <nav className="massa-navigation" aria-label="Movimentos da massa">
+                            <div className="massa-nav-heading">
+                                Movimentos <span>{movimentos.length}</span>
+                            </div>
+                            {movimentos.map((movimento, indice) => (
+                                <div
+                                    className={
+                                        'massa-movement ' +
+                                        (movimentoAtivo?.id === movimento.id && !isExibindoArquivos ? 'is-active' : '')
+                                    }
+                                    key={movimento.id}
+                                >
+                                    <div className="massa-movement-heading">
+                                        <button
+                                            disabled={isDesabilitado}
+                                            className="massa-movement-toggle"
+                                            aria-label={
+                                                (expandidos[movimento.id] ? 'Recolher ' : 'Expandir ') +
+                                                (movimento.label || movimento.movement)
+                                            }
+                                            aria-expanded={!!expandidos[movimento.id]}
+                                            onClick={() =>
+                                                setExpandidos(anterior => ({
+                                                    ...anterior,
+                                                    [movimento.id]: !anterior[movimento.id]
+                                                }))
+                                            }
+                                        >
+                                            {expandidos[movimento.id] ? '⌄' : '›'}
+                                        </button>
+                                        <button
+                                            disabled={isDesabilitado}
+                                            className="massa-movement-select"
+                                            onClick={() => {
+                                                setIdMovimento(movimento.id);
+                                                setExibindoArquivos(false);
+                                                setBusca('');
+                                                setExpandidos(anterior => ({ ...anterior, [movimento.id]: true }));
+                                            }}
+                                        >
+                                            <span>
+                                                {indice + 1}. {movimento.label || movimento.movement}
+                                            </span>
+                                            {hasAlteracoesNoMovimento(movimento) && (
+                                                <span className="massa-change-dot" aria-label="Alterado" />
+                                            )}
+                                        </button>
+                                    </div>
+                                    {expandidos[movimento.id] && (
+                                        <div className="massa-subjects">
+                                            {gruposDaMassa(movimento)
+                                                .filter(grupo => grupo.fields?.length)
+                                                .map(grupo => (
+                                                    <button
+                                                        disabled={isDesabilitado}
+                                                        key={grupo.id}
+                                                        aria-current={
+                                                            assuntoSelecionado === grupo.id ? 'true' : undefined
+                                                        }
+                                                        style={
+                                                            assuntoSelecionado === grupo.id
+                                                                ? { background: '#d9e8cf', fontWeight: 600 }
+                                                                : undefined
+                                                        }
+                                                        onClick={() => selecionarGrupo(movimento, grupo)}
+                                                    >
+                                                        {grupo.label}
+                                                    </button>
+                                                ))}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
+                            <button
+                                disabled={isDesabilitado}
+                                className={'massa-files-button ' + (isExibindoArquivos ? 'is-active' : '')}
+                                onClick={() => setExibindoArquivos(true)}
+                            >
+                                Arquivos <span>{arquivosVisiveis.length}</span>
+                            </button>
+                        </nav>
+                        <div className="massa-editor">
+                            {isExibindoArquivos || !movimentoAtivo ? (
+                                <>
+                                    <div className="massa-editor-heading">
+                                        <h3>Arquivos da massa</h3>
+                                    </div>
+                                    {arquivosVisiveis.length > 0 && (
+                                        <>
+                                            <label>
+                                                Arquivo
+                                                <select
+                                                    value={arquivoSelecionado?.id || ''}
+                                                    onChange={evento => setIdArquivo(evento.target.value)}
+                                                >
+                                                    {arquivosVisiveis.map(arquivo => (
+                                                        <option key={arquivo.id} value={arquivo.id}>
+                                                            {arquivo.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </label>
+                                            <p className="massa-file-metadata">
+                                                {arquivoSelecionado?.encoding} · {arquivoSelecionado?.format}
+                                            </p>
+                                            <pre className="preview">
+                                                {decodificarArtefato(arquivoSelecionado).slice(0, 16000)}
+                                            </pre>
+                                        </>
+                                    )}
+                                </>
+                            ) : (
+                                <>
+                                    <div className="massa-editor-heading">
+                                        <div>
+                                            <h3>{movimentoAtivo.label || movimentoAtivo.movement}</h3>
+                                            <p>
+                                                {(movimentoAtivo.files || [])
+                                                    .map(id => arquivos.find(arquivo => arquivo.id === id)?.name)
+                                                    .filter(Boolean)
+                                                    .join(' · ')}
+                                            </p>
+                                        </div>
+                                        {alteracoes.length > 0 && (
+                                            <button
+                                                disabled={isDesabilitado}
+                                                className="secondary"
+                                                onClick={() => {
+                                                    setEdicoes(anterior => reverterCaso(casoAtivo, anterior));
+                                                    setRascunhos({});
+                                                    setErrosDeEntrada({});
+                                                }}
+                                            >
+                                                Desfazer alterações ({alteracoes.length})
+                                            </button>
+                                        )}
+                                    </div>
+                                    <label className="massa-field-search">
+                                        Buscar campo
+                                        <input
+                                            type="search"
+                                            value={busca}
+                                            onChange={evento => setBusca(evento.target.value)}
+                                            placeholder="Nome do campo"
+                                        />
+                                    </label>
+                                    {gruposFiltrados.map(grupo => (
+                                        <details
+                                            key={grupo.id}
+                                            ref={elemento => {
+                                                referenciasDosGrupos.current[grupo.id] = elemento;
+                                            }}
+                                            className="massa-business-group"
+                                            open={busca ? true : !!expandidos[grupo.id]}
+                                            onToggle={evento => {
+                                                if (!busca) {
+                                                    const isGrupoAberto = evento.currentTarget.open;
+
+                                                    setExpandidos(anterior =>
+                                                        anterior[grupo.id] === isGrupoAberto
+                                                            ? anterior
+                                                            : { ...anterior, [grupo.id]: isGrupoAberto }
+                                                    );
+                                                }
+                                            }}
+                                        >
+                                            <summary>
+                                                {grupo.label}
+                                                <span>{grupo.fields.length}</span>
+                                            </summary>
+                                            {renderizarCampos(grupo)}
+                                        </details>
+                                    ))}
+                                    {!gruposFiltrados.length && (
+                                        <p className="massa-empty">
+                                            {busca
+                                                ? 'Nenhum campo encontrado.'
+                                                : 'Nenhum campo disponível para este movimento.'}
+                                        </p>
+                                    )}
+                                </>
+                            )}
+                        </div>
+                    </div>
+                </>
+            )}
+        </section>
+    );
 }

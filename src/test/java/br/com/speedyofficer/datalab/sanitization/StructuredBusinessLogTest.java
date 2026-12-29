@@ -10,14 +10,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class StructuredBusinessLogTest {
 
     String fixture() throws Exception {
-        var fields = Catalog.JSON
+        var campos = Catalog.JSON
                 .readTree(StructuredBusinessLogTest.class.getResourceAsStream("/catalog/sanitizer-business-log.json"))
                 .path("fields");
-        List<String> pairs = new ArrayList<>();
-        var it = fields.fields();
-        while (it.hasNext()) {
-            var e = it.next();
-            String value = switch (e.getValue().asText()) {
+        List<String> pares = new ArrayList<>();
+        var itemDoMapa = campos.fields();
+
+        while (itemDoMapa.hasNext()) {
+            var fragmentoDoMapa = itemDoMapa.next();
+            String valor = switch (fragmentoDoMapa.getValue().asText()) {
                 case "VERSION" -> "2p0b122-3";
                 case "BUSINESS_DATE" -> "2026-10-02";
                 case "RISK_DATE" -> "2000-01-01";
@@ -33,41 +34,44 @@ class StructuredBusinessLogTest {
                 case "BOOLEAN" -> "false";
                 default -> "0.0";
             };
-            pairs.add(e.getKey() + ":" + value);
+            pares.add(fragmentoDoMapa.getKey() + ":" + valor);
         }
+
         return "26;0.00;01:0:100.00:10.00:0.00:110.00;01:0:100.00:10.00:0.00:110.00;01:980:0.00:10.00;1:0.00:0.0;101:1000;110.00;"
-                + String.join("##", pairs) + ";";
+                + String.join("##", pares) + ";";
     }
 
-    List<String> chunks(String value) {
-        List<String> out = new ArrayList<>();
-        for (int i = 0; i < value.length(); i += 224) {
-            out.add(value.substring(i, Math.min(i + 224, value.length())));
+    List<String> chunks(String valor) {
+        List<String> saida = new ArrayList<>();
+        for (int indice = 0; indice < valor.length(); indice += 224) {
+            saida.add(valor.substring(indice, Math.min(indice + 224, valor.length())));
         }
-        return out;
+
+        return saida;
     }
 
-    List<String> seq(List<String> chunks) {
-        List<String> out = new ArrayList<>();
-        for (int i = 1; i <= chunks.size(); i++) {
-            out.add(String.format("Registro90%02d", i));
+    List<String> seq(List<String> trechos) {
+        List<String> saida = new ArrayList<>();
+        for (int indice = 1; indice <= trechos.size(); indice++) {
+            saida.add(String.format("Registro90%02d", indice));
         }
-        return out;
+
+        return saida;
     }
 
-    void rejects(String value) {
-        var f = chunks(value);
-        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classify(f, seq(f)));
+    void rejects(String valor) {
+        var fragmentos = chunks(valor);
+        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classificar(fragmentos, seq(fragmentos)));
     }
 
     @Test
     void classifiesAllSubfieldsAndPreservesRiskExplicitly() throws Exception {
-        var f = chunks(fixture());
-        var fields = StructuredBusinessLog.classify(f, seq(f));
-        assertEquals(112, fields.size());
-        assertEquals("RISK_DATE", fields.get("dtNasc"));
-        assertEquals("RISK_POSTAL_CODE", fields.get("cep"));
-        assertEquals("PERSON_TYPE", fields.get("tpPessoa"));
+        var fragmentos = chunks(fixture());
+        var campos = StructuredBusinessLog.classificar(fragmentos, seq(fragmentos));
+        assertEquals(112, campos.size());
+        assertEquals("RISK_DATE", campos.get("dtNasc"));
+        assertEquals("RISK_POSTAL_CODE", campos.get("cep"));
+        assertEquals("PERSON_TYPE", campos.get("tpPessoa"));
     }
 
     @Test
@@ -85,64 +89,71 @@ class StructuredBusinessLogTest {
 
     @Test
     void duplicateMissingReorderedOrBrokenFragmentsAreRejected() throws Exception {
-        var f = chunks(fixture());
-        var names = seq(f);
-        Collections.swap(names, 0, 1);
-        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classify(f, names));
-        var dup = seq(f);
-        dup.set(1, dup.get(0));
-        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classify(f, dup));
-        var broken = new ArrayList<>(f);
-        broken.set(0, broken.get(0).substring(1));
-        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classify(broken, seq(broken)));
+        var fragmentos = chunks(fixture());
+        var nomes = seq(fragmentos);
+        Collections.swap(nomes, 0, 1);
+        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classificar(fragmentos, nomes));
+        var duplicado = seq(fragmentos);
+        duplicado.set(1, duplicado.get(0));
+        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classificar(fragmentos, duplicado));
+        var invalido = new ArrayList<>(fragmentos);
+        invalido.set(0, invalido.get(0).substring(1));
+        assertThrows(IllegalArgumentException.class, () -> StructuredBusinessLog.classificar(invalido, seq(invalido)));
     }
 
-    String request(String label, String log) throws Exception {
-        var root = Catalog.JSON.createObjectNode();
-        root.putObject("Documento")
-                .put("NomeArquivo", label)
+    String request(String rotulo, String log) throws Exception {
+        var raiz = Catalog.JSON.createObjectNode();
+        raiz.putObject("Documento")
+                .put("NomeArquivo", rotulo)
                 .putObject("Cliente")
                 .put("NomeCliente", "Pessoa Sintetica");
-        var logs = root.putArray("LogWebservice");
-        var f = chunks(log);
-        var names = seq(f);
-        for (int i = 0; i < f.size(); i++) {
-            logs.addObject().put("NomPrograma", names.get(i)).put("Observacao", f.get(i));
+        var logs = raiz.putArray("LogWebservice");
+        var fragmentos = chunks(log);
+        var nomes = seq(fragmentos);
+
+        for (int indice = 0; indice < fragmentos.size(); indice++) {
+            logs.addObject().put("NomPrograma", nomes.get(indice)).put("Observacao", fragmentos.get(indice));
         }
-        return Catalog.JSON.writeValueAsString(root);
+
+        return Catalog.JSON.writeValueAsString(raiz);
     }
 
-    Sanitizer.Result sanitize(String text) {
+    Sanitizer.Result sanitize(String texto) {
         return new Sanitizer(new Catalog())
                 .sanitize(
                         new Sanitizer.Request(
                                 List.of(new Sanitizer.Input("JSON", "SA-HDI-PropostaRequest", null, "UTF-8",
-                                        Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)))),
+                                        Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8)))),
                                 null));
     }
 
     @Test
     void literalIntegrationReplacesPersonAndRetainsClassifiedFragmentsAndOrigin() throws Exception {
         String original = request("Cotação On-Line", fixture());
-        var result = sanitize(original);
-        String output = new String(Base64.getDecoder().decode(result.files().get(0).contentBase64()),
+        var resultado = sanitize(original);
+        String saida = new String(Base64.getDecoder().decode(resultado.files().get(0).contentBase64()),
                 StandardCharsets.UTF_8);
-        assertFalse(output.contains("Pessoa Sintetica"));
+        assertFalse(saida.contains("Pessoa Sintetica"));
         assertEquals(Catalog.JSON.readTree(original).path("LogWebservice"),
-                Catalog.JSON.readTree(output).path("LogWebservice"));
-        assertTrue(output.contains("Cotação On-Line"));
-        assertTrue(output.contains("0.00"));
-        assertTrue(result.report().stream().anyMatch(c -> c.reason().equals("REVIEWED_RISK_VALUE_PRESERVED")));
-        assertFalse(result.report().stream().anyMatch(c -> c.reason().contains("OVERRIDE")));
-        byte[] a = original.getBytes(StandardCharsets.UTF_8), b = output.getBytes(StandardCharsets.UTF_8);
-        int old = 0, now = 0;
-        for (var edit : result.files().get(0).edits()) {
-            int gap = edit.startByte() - old;
-            assertArrayEquals(Arrays.copyOfRange(a, old, edit.startByte()), Arrays.copyOfRange(b, now, now + gap));
-            old = edit.endByte();
-            now += gap + edit.replacementBytes();
+                Catalog.JSON.readTree(saida).path("LogWebservice"));
+        assertTrue(saida.contains("Cotação On-Line"));
+        assertTrue(saida.contains("0.00"));
+        assertTrue(resultado.report().stream().anyMatch(alteracao ->
+                alteracao.reason().equals("REVIEWED_RISK_VALUE_PRESERVED")));
+        assertFalse(resultado.report().stream().anyMatch(alteracao -> alteracao.reason().contains("OVERRIDE")));
+        byte[] bytesOriginais = original.getBytes(StandardCharsets.UTF_8), bytesSanitizados =
+                saida.getBytes(StandardCharsets.UTF_8);
+        int anterior = 0, atual = 0;
+
+        for (var edicao : resultado.files().get(0).edits()) {
+            int intervalo = edicao.startByte() - anterior;
+            assertArrayEquals(Arrays.copyOfRange(bytesOriginais, anterior, edicao.startByte()),
+                    Arrays.copyOfRange(bytesSanitizados, atual, atual + intervalo));
+            anterior = edicao.endByte();
+            atual += intervalo + edicao.replacementBytes();
         }
-        assertArrayEquals(Arrays.copyOfRange(a, old, a.length), Arrays.copyOfRange(b, now, b.length));
+        assertArrayEquals(Arrays.copyOfRange(bytesOriginais, anterior, bytesOriginais.length),
+                Arrays.copyOfRange(bytesSanitizados, atual, bytesSanitizados.length));
         assertThrows(IllegalArgumentException.class, () -> sanitize(request("Pessoa Sintetica.txt", fixture())));
         assertThrows(IllegalArgumentException.class, () -> sanitize(request("Cotação On-Line",
                 fixture().replace("duration:100 milliseconds", "duration:Pessoa Sintetica"))));
@@ -151,64 +162,65 @@ class StructuredBusinessLogTest {
     @Test
     void xmlFragmentsAreValidatedTogetherBeforeAnyLeafIsPreserved() throws Exception {
         String log = fixture();
-        var f = chunks(log);
+        var fragmentos = chunks(log);
         StringBuilder xml = new StringBuilder(
                 "<MULTICALCULO><PRODUTOS><PRODUTO><COMPLEMENTO_PROPOSTA><MENSAGENS_PROPOSTA>");
-        for (int i = 0; i < f.size(); i++) {
+        for (int indice = 0; indice < fragmentos.size(); indice++) {
             xml.append("<MENSAGENS_PROPOSTA><SEQUENCIAL_MSG>")
-                    .append(String.format("%02d", i + 1))
+                    .append(String.format("%02d", indice + 1))
                     .append("</SEQUENCIAL_MSG><CONTEUDO_MSG>")
-                    .append(f.get(i))
+                    .append(fragmentos.get(indice))
                     .append("</CONTEUDO_MSG></MENSAGENS_PROPOSTA>");
         }
         xml.append("</MENSAGENS_PROPOSTA></COMPLEMENTO_PROPOSTA></PRODUTO></PRODUTOS></MULTICALCULO>");
-        String text = xml.toString();
-        var result = new Sanitizer(new Catalog())
+        String texto = xml.toString();
+        var resultado = new Sanitizer(new Catalog())
                 .sanitize(
                         new Sanitizer.Request(
                                 List.of(new Sanitizer.Input("XML", "Speedy-Multicalculo", null, "UTF-8",
-                                        Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)))),
+                                        Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8)))),
                                 null));
-        assertArrayEquals(text.getBytes(StandardCharsets.UTF_8),
-                Base64.getDecoder().decode(result.files().get(0).contentBase64()));
+        assertArrayEquals(texto.getBytes(StandardCharsets.UTF_8),
+                Base64.getDecoder().decode(resultado.files().get(0).contentBase64()));
     }
 
     @Test
     void addressNumberChangesCoherentlyButInsuranceReferenceIsPreserved() throws Exception {
         String xml = "<MULTICALCULO><PRODUTOS><PRODUTO><PROPOSTA><ENDERECOS><ENDERECO><PROPOSTA_NUMEROENDERECO>123</PROPOSTA_NUMEROENDERECO></ENDERECO></ENDERECOS></PROPOSTA></PRODUTO></PRODUTOS></MULTICALCULO>";
-        String request = "{\"Documento\":{\"Cliente\":{\"Numero\":\"123\"},\"NumeroDocumento\":\"123\"}}";
-        String response = "{\"propostas\":{\"Documento\":{\"Cliente\":[{\"Numero\":\"123\"}],\"NumeroDocumento\":\"123\"}}}";
-        List<Sanitizer.Input> inputs = new ArrayList<>();
-        String[] texts = { xml, request, response },
-                contracts = { "Speedy-Multicalculo", "SA-HDI-PropostaRequest", "SA-HDI-PropostaResponse" };
-        for (int i = 0; i < 3; i++) {
-            inputs.add(new Sanitizer.Input(i == 0 ? "XML" : "JSON", contracts[i], null, "UTF-8",
-                    Base64.getEncoder().encodeToString(texts[i].getBytes(StandardCharsets.UTF_8))));
+        String requisicao = "{\"Documento\":{\"Cliente\":{\"Numero\":\"123\"},\"NumeroDocumento\":\"123\"}}";
+        String resposta = "{\"propostas\":{\"Documento\":{\"Cliente\":[{\"Numero\":\"123\"}],\"NumeroDocumento\":\"123\"}}}";
+        List<Sanitizer.Input> entradas = new ArrayList<>();
+        String[] textos = { xml, requisicao, resposta },
+                contratos = { "Speedy-Multicalculo", "SA-HDI-PropostaRequest", "SA-HDI-PropostaResponse" };
+        for (int indice = 0; indice < 3; indice++) {
+            entradas.add(new Sanitizer.Input(indice == 0 ? "XML" : "JSON", contratos[indice], null, "UTF-8",
+                    Base64.getEncoder().encodeToString(textos[indice].getBytes(StandardCharsets.UTF_8))));
         }
-        var result = new Sanitizer(new Catalog()).sanitize(new Sanitizer.Request(inputs, null));
-        String changed = Catalog.JSON.readTree(Base64.getDecoder().decode(result.files().get(1).contentBase64()))
+
+        var resultado = new Sanitizer(new Catalog()).sanitize(new Sanitizer.Request(entradas, null));
+        String alterado = Catalog.JSON.readTree(Base64.getDecoder().decode(resultado.files().get(1).contentBase64()))
                 .at("/Documento/Cliente/Numero")
                 .asText();
-        assertNotEquals("123", changed);
-        assertEquals(3, changed.length());
-        assertTrue(new String(Base64.getDecoder().decode(result.files().get(0).contentBase64()), StandardCharsets.UTF_8)
-                .contains(">" + changed + "<"));
-        var returned = Catalog.JSON.readTree(Base64.getDecoder().decode(result.files().get(2).contentBase64()));
-        assertEquals(changed, returned.at("/propostas/Documento/Cliente/0/Numero").asText());
-        assertEquals("123", returned.at("/propostas/Documento/NumeroDocumento").asText());
+        assertNotEquals("123", alterado);
+        assertEquals(3, alterado.length());
+        assertTrue(new String(Base64.getDecoder().decode(resultado.files().get(0).contentBase64()), StandardCharsets.UTF_8)
+                .contains(">" + alterado + "<"));
+        var retornado = Catalog.JSON.readTree(Base64.getDecoder().decode(resultado.files().get(2).contentBase64()));
+        assertEquals(alterado, retornado.at("/propostas/Documento/Cliente/0/Numero").asText());
+        assertEquals("123", retornado.at("/propostas/Documento/NumeroDocumento").asText());
     }
 
     @Test
     void ordinaryInstallmentContainerIsNotMistakenForRegistro90() {
-        String text = "<MULTICALCULO><PRODUTOS><PRODUTO><COMPLEMENTO_PROPOSTA><MENSAGENS_PROPOSTA><MENSAGENS_PROPOSTA><QUANTIDADE_PARCELAS>00001</QUANTIDADE_PARCELAS><NUMERO_PARCELA>1</NUMERO_PARCELA><VALOR_ADICIONAL_FRACIONAMENTO>0,00</VALOR_ADICIONAL_FRACIONAMENTO><VALOR_PERCENTUAL_AGENCIAMENTO>0,00</VALOR_PERCENTUAL_AGENCIAMENTO></MENSAGENS_PROPOSTA></MENSAGENS_PROPOSTA></COMPLEMENTO_PROPOSTA></PRODUTO></PRODUTOS></MULTICALCULO>";
-        var result = new Sanitizer(new Catalog())
+        String texto = "<MULTICALCULO><PRODUTOS><PRODUTO><COMPLEMENTO_PROPOSTA><MENSAGENS_PROPOSTA><MENSAGENS_PROPOSTA><QUANTIDADE_PARCELAS>00001</QUANTIDADE_PARCELAS><NUMERO_PARCELA>1</NUMERO_PARCELA><VALOR_ADICIONAL_FRACIONAMENTO>0,00</VALOR_ADICIONAL_FRACIONAMENTO><VALOR_PERCENTUAL_AGENCIAMENTO>0,00</VALOR_PERCENTUAL_AGENCIAMENTO></MENSAGENS_PROPOSTA></MENSAGENS_PROPOSTA></COMPLEMENTO_PROPOSTA></PRODUTO></PRODUTOS></MULTICALCULO>";
+        var resultado = new Sanitizer(new Catalog())
                 .sanitize(
                         new Sanitizer.Request(
                                 List.of(new Sanitizer.Input("XML", "Speedy-Multicalculo", null, "UTF-8",
-                                        Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8)))),
+                                        Base64.getEncoder().encodeToString(texto.getBytes(StandardCharsets.UTF_8)))),
                                 null));
-        assertArrayEquals(text.getBytes(StandardCharsets.UTF_8),
-                Base64.getDecoder().decode(result.files().get(0).contentBase64()));
+        assertArrayEquals(texto.getBytes(StandardCharsets.UTF_8),
+                Base64.getDecoder().decode(resultado.files().get(0).contentBase64()));
     }
 
 }

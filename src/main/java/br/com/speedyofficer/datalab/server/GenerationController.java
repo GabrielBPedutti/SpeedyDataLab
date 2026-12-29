@@ -19,16 +19,16 @@ import static br.com.speedyofficer.datalab.model.Model.*;
 @RequestMapping("/api")
 public class GenerationController {
 
-    private final BundleStore store;
-    private final ExecutionHistory history;
-    private final Generator generator;
-    private final Validator validator;
+    private final BundleStore repositorioDePacotes;
+    private final ExecutionHistory historicoDeExecucoes;
+    private final Generator geradorDeCenarios;
+    private final Validator validadorDeCenarios;
 
-    public GenerationController(Catalog catalog, BundleStore store, ExecutionHistory history) {
-        this.store = store;
-        this.history = history;
-        this.generator = new Generator(catalog);
-        this.validator = new Validator(catalog);
+    public GenerationController(Catalog catalogo, BundleStore repositorio, ExecutionHistory historico) {
+        this.repositorioDePacotes = repositorio;
+        this.historicoDeExecucoes = historico;
+        this.geradorDeCenarios = new Generator(catalogo);
+        this.validadorDeCenarios = new Validator(catalogo);
     }
 
     @PostMapping("/generate")
@@ -37,39 +37,41 @@ public class GenerationController {
     }
 
     public ScenarioBundle generate(ScenarioSpec spec) throws IOException {
-        ScenarioBundle b = generator.generate(spec);
-        ValidationResult v = validator.validate(b, true);
-        var initialArtifacts = b.artifacts();
-        var imported = spec.journey()
+        ScenarioBundle pacote = geradorDeCenarios.generate(spec);
+        ValidationResult validacao = validadorDeCenarios.validate(pacote, true);
+        var artefatosIniciais = pacote.artifacts();
+        var importado = spec.journey()
                 .stream()
-                .filter(m -> m.options().containsKey("__sourceArtifacts"))
-                .flatMap(m -> initialArtifacts.stream()
-                        .filter(a -> a.name()
-                                .matches(java.util.regex.Pattern.quote(m.id()) + "-\\d+-importado\\.(?:xml|json|txt)"))
+                .filter(passo -> passo.options().containsKey("__sourceArtifacts"))
+                .flatMap(passo -> artefatosIniciais.stream()
+                        .filter(artefato -> artefato.name()
+                                .matches(java.util.regex.Pattern.quote(passo.id()) + "-\\d+-importado\\.(?:xml|json|txt)"))
                         .map(Artifact::name))
                 .toList();
-        boolean importedErrorsOnly = v.checks()
+        boolean somenteErrosImportados = validacao.checks()
                 .stream()
-                .filter(c -> c.severity().equals("ERROR"))
-                .allMatch(c -> imported.stream()
-                        .anyMatch(name -> c.target().equals(name) || c.target().startsWith(name + ":")));
-        if (!v.valid() && !importedErrorsOnly) {
-            throw new IllegalArgumentException("Base viola contrato: " + v.checks()
+                .filter(verificacao -> verificacao.severity().equals("ERROR"))
+                .allMatch(verificacao -> importado.stream()
+                        .anyMatch(nome -> verificacao.target().equals(nome) || verificacao.target().startsWith(nome
+                            + ":")));
+        if (!validacao.valid() && !somenteErrosImportados) {
+            throw new IllegalArgumentException("Base viola contrato: " + validacao.checks()
                     .stream()
-                    .filter(c -> c.severity().equals("ERROR"))
-                    .map(c -> c.target() + " " + c.message())
+                    .filter(verificacao -> verificacao.severity().equals("ERROR"))
+                    .map(verificacao -> verificacao.target() + " " + verificacao.message())
                     .limit(5)
                     .toList());
         }
-        if (!v.valid()) {
-            var warnings = new ArrayList<>(b.warnings());
-            warnings.add("Massa importada com inconsistencias: revise a validacao antes de utilizar.");
-            b = new ScenarioBundle(b.id(), b.spec(), b.resolved(), b.steps(), b.artifacts(), List.copyOf(warnings),
-                    b.catalogHash());
+        if (!validacao.valid()) {
+            var avisos = new ArrayList<>(pacote.warnings());
+            avisos.add("Massa importada com inconsistencias: revise a validacao antes de utilizar.");
+            pacote = new ScenarioBundle(pacote.id(), pacote.spec(), pacote.resolved(), pacote.steps(),
+                    pacote.artifacts(), List.copyOf(avisos),
+                    pacote.catalogHash());
         }
-        store.export(b);
-        history.save(b.id(), "BUNDLE", v.valid() ? "GENERATED" : "INVALID", b);
-        return b;
+        repositorioDePacotes.export(pacote);
+        historicoDeExecucoes.save(pacote.id(), "BUNDLE", validacao.valid() ? "GENERATED" : "INVALID", pacote);
+        return pacote;
     }
 
     @PostMapping("/validate")
@@ -77,7 +79,7 @@ public class GenerationController {
         return validate(FileUploadJson.read(body, ScenarioBundle.class));
     }
 
-    public ValidationResult validate(ScenarioBundle b) {
-        return validator.validate(b, false);
+    public ValidationResult validate(ScenarioBundle pacote) {
+        return validadorDeCenarios.validate(pacote, false);
     }
 }

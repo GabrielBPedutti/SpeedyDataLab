@@ -13,32 +13,33 @@ final class XmlPayloadReader {
     private XmlPayloadReader() {
     }
 
-    static Document parse(String text) throws Exception {
-        var factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        factory.setXIncludeAware(false);
-        factory.setExpandEntityReferences(false);
-        var builder = factory.newDocumentBuilder();
-        builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler());
-        Document doc = builder.parse(
-                new org.xml.sax.InputSource(new StringReader(text.startsWith("\uFEFF") ? text.substring(1) : text)));
-        validateAnnotations(doc);
-        return doc;
+    static Document interpretar(String texto) throws Exception {
+        var fabrica = DocumentBuilderFactory.newInstance();
+        fabrica.setNamespaceAware(true);
+        fabrica.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        fabrica.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        fabrica.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        fabrica.setXIncludeAware(false);
+        fabrica.setExpandEntityReferences(false);
+        var construtor = fabrica.newDocumentBuilder();
+        construtor.setErrorHandler(new org.xml.sax.helpers.DefaultHandler());
+        Document documento = construtor.parse(
+                new org.xml.sax.InputSource(new StringReader(texto.startsWith("\uFEFF") ? texto.substring(1) : texto)));
+        validarAnotacoes(documento);
+        return documento;
     }
 
-    private static void validateAnnotations(Node node) {
-        if (node.getNodeType() == Node.PROCESSING_INSTRUCTION_NODE) {
+    private static void validarAnotacoes(Node no) {
+        if (no.getNodeType() == Node.PROCESSING_INSTRUCTION_NODE) {
             throw new IllegalArgumentException("Processing instruction XML sem politica; revise ou exclua a entrada");
         }
-        if (node.getNodeType() == Node.COMMENT_NODE && !node.getNodeValue().isBlank()
-                && !ObservationPolicy.technical(node.getNodeValue().trim())) {
+        if (no.getNodeType() == Node.COMMENT_NODE && !no.getNodeValue().isBlank()
+                && !ObservationPolicy.technical(no.getNodeValue().trim())) {
             throw new IllegalArgumentException("Comentario XML sem politica; revise ou exclua a entrada");
         }
-        for (Node child = node.getFirstChild(); child != null; child = child.getNextSibling()) {
-            validateAnnotations(child);
+
+        for (Node filho = no.getFirstChild(); filho != null; filho = filho.getNextSibling()) {
+            validarAnotacoes(filho);
         }
     }
 }

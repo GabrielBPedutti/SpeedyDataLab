@@ -10,22 +10,23 @@ import org.springframework.stereotype.Component;
 @Component
 public class ExecutionHistory {
 
-    private final JdbcTemplate db;
+    private final JdbcTemplate acessoAoHistorico;
 
-    public ExecutionHistory(JdbcTemplate db) {
-        this.db = db;
+    public ExecutionHistory(JdbcTemplate bancoLocal) {
+        this.acessoAoHistorico = bancoLocal;
     }
 
     public Object list() {
-        return db.queryForList("select id,kind,status,created_at from executions order by created_at desc limit 100");
+        return acessoAoHistorico.queryForList("select id,kind,status,created_at from executions order by created_at desc limit 100");
     }
 
-    public void save(String id, String kind, String status, Object doc) {
+    public void save(String id, String kind, String status, Object documento) {
         try {
-            db.update("MERGE INTO executions (id,kind,status,document) KEY(id) VALUES (?,?,?,?)", id, kind, status,
-                    Catalog.JSON.writeValueAsString(doc));
-        } catch (IOException e) {
-            throw new IllegalStateException(e);
+            acessoAoHistorico.update("MERGE INTO executions (id,kind,status,document) KEY(id) VALUES (?,?,?,?)", id,
+                    kind, status,
+                    Catalog.JSON.writeValueAsString(documento));
+        } catch (IOException excecao) {
+            throw new IllegalStateException(excecao);
         }
     }
 }
